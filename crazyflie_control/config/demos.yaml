@@ -1,0 +1,38 @@
+takeoff_hover_land:
+  ros__parameters:
+    takeoff_height: 1.0  # height above the initial ground estimate
+    takeoff_duration: 2.0
+    hover_duration: 3.0
+    land_duration: 2.0
+    land_height: 0.04
+    arm_on_start: true
+move_in_pattern:
+  ros__parameters:
+    takeoff_height: 0.5
+    takeoff_duration: 3.0
+    hover_duration: 3.0
+    land_duration: 2.5
+    rectangle_length: 1.0
+    rectangle_width: 0.6
+    edge_duration: 5.0
+    use_led_ring: true  # set false without an LED-ring deck
+vel_cmd_demo:
+  ros__parameters:
+    takeoff_height: 1.0
+    takeoff_duration: 3.0
+    land_duration: 3.0
+    control_rate_hz: 20.0
+    max_speed: 1.0
+    max_yaw_rate_deg_s: 90.0
+    heading_change_deg: 90.0
+    phase_timeout: 30.0
+    rotation_timeout: 5.0
+    position_tolerance: 0.1
+    # Absolute mocap/world coordinates, in flat XYZ triples, as in the original.
+    waypoints: [3.0, 0.0, 1.0, 3.0, -1.5, 1.5, 4.5, -0.75, 1.0,
+                4.5, 0.75, 1.5, 3.0, 0.0, 1.0]
+cbf_node:
+  ros__parameters:
+    control_rate_hz: 50.0
+    target_position: [2.4, -2.4]  # absolute mocap/world XY in metres
+    obstacle_names: [box1, box2, box3]

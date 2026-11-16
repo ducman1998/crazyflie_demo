@@ -1,0 +1,65 @@
+# Inventory from this workspace. server.launch.py enables only crazyflie_id.
+fileversion: 3
+robots:
+  cf1:
+    enabled: true
+    uri: radio://0/80/2M/E7E7E7E701
+    initial_position: [0.0, 0.0, 0.0]
+    type: cf21
+  cf2:
+    enabled: true
+    uri: radio://0/80/2M/E7E7E7E702
+    initial_position: [0.0, 0.0, 0.0]
+    type: cf21
+  cf3:
+    enabled: true
+    uri: radio://0/80/2M/E7E7E7E703
+    initial_position: [0.0, 0.0, 0.0]
+    type: cf21
+  cf4:
+    enabled: true
+    uri: radio://0/80/2M/E7E7E7E704
+    initial_position: [0.0, 0.0, 0.0]
+    type: cf21
+  cf5:
+    enabled: true
+    uri: radio://0/80/2M/E7E7E7E705
+    initial_position: [0.0, 0.0, 0.0]
+    type: cf21
+robot_types:
+  cf21:
+    motion_capture:
+      tracking: vendor
+      marker: mocap_deck
+      dynamics: default
+    big_quad: false
+    battery:
+      voltage_warning: 3.8
+      voltage_critical: 3.7
+    reference_frame: mocap
+all:
+  firmware_logging:
+    enabled: true
+    custom_topics:
+      state_estimate:
+        frequency: 50  # Hz; server launch overrides with state_log_rate_hz
+        # Position (mm), attitude (deg), then velocity (mm/s).
+        vars: [stateEstimateZ.x, stateEstimateZ.y, stateEstimateZ.z,
+               stabilizer.roll, stabilizer.pitch, stabilizer.yaw,
+               stateEstimateZ.vx, stateEstimateZ.vy, stateEstimateZ.vz]
+      supervisor:
+        frequency: 10
+        vars: [supervisor.info]
+  firmware_params:
+    commander:
+      enHighLevel: 1
+    stabilizer:
+      estimator: 2
+      controller: 1
+    locSrv:
+      extPosStdDev: 0.001
+      extQuatStdDev: 0.25
+  reference_frame: mocap
+  broadcasts:
+    num_repeats: 15
+    delay_between_repeats_ms: 1
