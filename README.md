@@ -49,9 +49,14 @@ body-rate demos depend on their parameter forwarding, logging, and backend
 identity support. See also the upstream
 [Crazyswarm2 installation guide](https://imrclab.github.io/crazyswarm2/installation.html).
 
-Set up [Bitcraze USB permissions](https://www.bitcraze.io/documentation/repository/crazyflie-lib-python/master/installation/usb_permissions/)
-so Crazyradio and USB connections work as your normal user. Add
-`$HOME/.local/bin` to your `PATH` if `cfclient` is unavailable after the user installation.
+**First-time USB setup (Linux):** Before using Crazyradio or connecting a
+Crazyflie over USB for the first time on this PC, grant your user USB access by
+following [Bitcraze's USB permissions guide](https://www.bitcraze.io/documentation/repository/crazyflie-lib-python/master/installation/usb_permissions/).
+The guide covers joining the `plugdev` group, installing the udev rules, and
+reloading them so connections work as your normal user without `sudo`. Log out
+and back in after changing group membership.
+
+Add `$HOME/.local/bin` to your `PATH` if `cfclient` is unavailable after the user installation.
 
 ### Firmware and drone ID
 
