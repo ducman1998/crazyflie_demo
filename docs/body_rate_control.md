@@ -9,17 +9,25 @@ These missions require the bundled **C++ server**, the combined state log, fresh
 named mocap poses, and `supervisor.info` feedback. The flight node checks the
 server's `control_backend` parameter before configuring or arming the drone.
 
+The commands below explicitly set both rates to `50 Hz`. On the server,
+`state_log_rate_hz` sets the state-estimate telemetry frequency. On the
+controller, `control_rate_hz` sets the offboard control/command frequency.
+Adjust these arguments to change the rates for your experiment.
+
 With ROS and the built workspace sourced, start terminal 1:
 
 ```bash
-ros2 launch crazyflie_control server.launch.py crazyflie_id:=cf3
+# Terminal 1: server state logging at 50 Hz.
+ros2 launch crazyflie_control server.launch.py \
+  crazyflie_id:=cf3 state_log_rate_hz:=50
 ```
 
 In terminal 2, run the hover mission:
 
 ```bash
+# Terminal 2: controller at 50 Hz.
 ros2 launch crazyflie_control body_rate_hover_simple.launch.py \
-  crazyflie_id:=cf3 takeoff_height:=0.5 hover_duration:=3.0
+  crazyflie_id:=cf3 takeoff_height:=0.5 hover_duration:=3.0 control_rate_hz:=50.0
 ```
 
 It uses PID to rise `0.5 m` above startup ground, holds measured XY/yaw at the
@@ -29,8 +37,10 @@ are each `4 s`. The launch defaults to a `1 m` takeoff and `3 s` hover.
 After it exits, run a circle:
 
 ```bash
+# Terminal 2: controller at 50 Hz, using the same running server.
 ros2 launch crazyflie_control body_rate_circle_demo.launch.py \
-  crazyflie_id:=cf3 takeoff_height:=0.5 circle_radius:=0.2 tracking_duration:=10.0
+  crazyflie_id:=cf3 takeoff_height:=0.5 circle_radius:=0.2 \
+  tracking_duration:=10.0 control_rate_hz:=50.0
 ```
 
 The circle starts and ends at the measured tracking start, with quintic timing
@@ -45,17 +55,19 @@ above explicitly selects a smaller radius. Increase duration with radius to
 avoid increasing reference speed, for example `circle_radius:=1.0
 tracking_duration:=20.0`.
 
-The controller rate defaults to `50 Hz` and accepts `50–100 Hz`. To run at
-`100 Hz`, change both the server log rate and the mission rate:
+The controller rate defaults to `50 Hz` and accepts `50–100 Hz`. For matching
+server/controller rates, choose `50` or `100 Hz`; the server accepts only the
+discrete log rates listed in the [configuration guide](configuration.md#state-estimates-and-logging).
+To run at `100 Hz`, change both the server log rate and the mission rate:
 
 ```bash
-# Terminal 1: restart the server with this log rate.
+# Terminal 1: restart the server with state logging at 100 Hz.
 ros2 launch crazyflie_control server.launch.py \
   crazyflie_id:=cf3 state_log_rate_hz:=100
 ```
 
 ```bash
-# Terminal 2
+# Terminal 2: controller at 100 Hz.
 ros2 launch crazyflie_control body_rate_hover_simple.launch.py \
   crazyflie_id:=cf3 takeoff_height:=0.5 control_rate_hz:=100.0
 ```
@@ -227,14 +239,28 @@ Add its entry to `console_scripts` in
 'new_controller_demo = crazyflie_control.new_controller_demo:main',
 ```
 
-Rebuild from the workspace root, source the overlay, and run with the C++ server
-already active in another terminal:
+Rebuild from the workspace root and source the overlay:
 
 ```bash
 colcon build --packages-select crazyflie_control
 source install/setup.bash
+```
+
+Use the C++ server in terminal 1 with an explicit log rate, then run your
+controller in terminal 2 with its explicit control rate:
+
+```bash
+# Terminal 1: server state logging at 50 Hz.
+ros2 launch crazyflie_control server.launch.py \
+  crazyflie_id:=cf3 state_log_rate_hz:=50
+```
+
+```bash
+# Terminal 2: controller at 50 Hz; source the overlay in this terminal too.
+source install/setup.bash
 ros2 run crazyflie_control new_controller_demo --ros-args \
-  -p crazyflie_id:=cf3 -p takeoff_height:=0.5 -p tracking_duration:=3.0
+  -p crazyflie_id:=cf3 -p takeoff_height:=0.5 -p tracking_duration:=3.0 \
+  -p control_rate_hz:=50.0
 ```
 
 To add another trajectory, return a `Reference` from `trajectory(t)`, or reuse
