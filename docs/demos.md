@@ -99,7 +99,7 @@ onboard takeoff, then publishes `VelocityWorld` messages on
 `/cf3/cmd_velocity_world`. Its waypoint controller is:
 
 ```math
-v_{\mathrm{cmd}} = \operatorname{clip}\left(
+v_{\mathrm{cmd}} = \mathrm{clip}\left(
 \begin{bmatrix}1.5\\1.5\\2.5\end{bmatrix}\odot(x_{\mathrm{goal}}-x)
 -\begin{bmatrix}0.25\\0.25\\0.15\end{bmatrix}\odot v,
 -v_{\max},v_{\max}\right).

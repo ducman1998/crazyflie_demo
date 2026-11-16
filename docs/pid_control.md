@@ -174,11 +174,11 @@ Its discrete PID uses:
 
 ```math
 e_k = r_k-y_k,\qquad
-I_k = \operatorname{clip}(I_{k-1}+e_k\Delta t,-I_{\max},I_{\max})
+I_k = \mathrm{clip}(I_{k-1}+e_k\Delta t,-I_{\max},I_{\max})
 ```
 
 ```math
-u_k = \operatorname{clip}\left(K_p e_k + K_i I_k +
+u_k = \mathrm{clip}\left(K_p e_k + K_i I_k +
 K_d\frac{e_k-e_{k-1}}{\Delta t},u_{\min},u_{\max}\right).
 ```
 
