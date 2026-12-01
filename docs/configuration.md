@@ -65,11 +65,23 @@ from the full file. `deadline: 100.0` is the expected pose frequency in Hz.
 Use the same axis orientation, origin, and units for the drone, obstacles, and
 mission references; changing a frame name alone does not transform coordinates.
 
-The server launch forces `send_position_only: false`, so external updates can
-include the measured orientation. It generates `rigid_bodies` entries only for
+The server launch respects `send_position_only` from the YAML (default `false`),
+so external updates can include the measured orientation. It generates
+`rigid_bodies` entries only for
 robots configured with `tracking: librigidbodytracker`; vendor tracking uses
 the vendor's named bodies. See the [tracking package guide](../motion_capture_tracking/README.md)
 for the supported backends and tracking modes.
+
+For a swarm with one raw unlabeled OptiTrack marker per drone,
+`server_single_marker.launch.py` directly loads `crazyflie_single_marker.yaml` and
+`motion_capture_single_marker.yaml`. It starts all robots with `enabled: true`,
+selects `librigidbodytracker` and `default_single_marker` for each, and forces
+position-only updates. It does not select a `crazyflie_id`. Set each enabled
+robot's `initial_position` in `crazyflie_single_marker.yaml` near its own marker in
+mocap metres, replacing the zero placeholders with distinct measured positions,
+and enable Motive's unlabeled-marker NatNet stream. The marker
+offset defaults to zero, so reported XYZ is the marker centre. See the
+[single-marker validation steps](../crazyflie_control/README.md#single-marker-swarm-and-estimator-validation).
 
 ```bash
 # Override the VRPN host without editing the file.

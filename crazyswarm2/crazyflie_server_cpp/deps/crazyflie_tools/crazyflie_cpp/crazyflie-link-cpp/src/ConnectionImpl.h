@@ -8,6 +8,7 @@
 #include "Crazyradio.h"
 #include "CrazyflieUSB.h"
 #include "crazyflieLinkCpp/Connection.h"
+#include "OutgoingPacketQueue.h"
 
 namespace bitcraze {
 namespace crazyflieLinkCpp {
@@ -36,7 +37,7 @@ public:
     bool broadcast_;
 
     std::mutex queue_send_mutex_;
-    std::priority_queue<Packet, std::vector<Packet>, std::greater<Packet>> queue_send_;
+    OutgoingPacketQueue queue_send_;
     Packet retry_;
 
     std::mutex queue_recv_mutex_;

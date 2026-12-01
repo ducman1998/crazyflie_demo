@@ -4,6 +4,7 @@
 #include "Crazyradio.h"
 // #include "native_link/Connection.h"
 #include "ConnectionImpl.h"
+#include "RadioSchedule.h"
 
 namespace bitcraze {
 namespace crazyflieLinkCpp {
@@ -152,7 +153,8 @@ void CrazyradioThread::run()
     const uint8_t enableSafelink[] = {0xFF, 0x05, 1};
     const uint8_t ping[] = {0xFF};
 
-    std::set<std::shared_ptr<ConnectionImpl>> connections_copy;
+    std::vector<std::shared_ptr<ConnectionImpl>> connections_copy;
+    RadioSchedule schedule;
 
     if (supports_inline_mode) {
         radio.setInlineMode(true);
@@ -167,7 +169,7 @@ void CrazyradioThread::run()
         bool thread_ending;
         {
             const std::lock_guard<std::mutex> lock(connections_mutex_);
-            connections_copy = connections_;
+            connections_copy.assign(connections_.begin(), connections_.end());
             connections_updated_ = true;
             thread_ending = thread_ending_;
         }
@@ -179,27 +181,15 @@ void CrazyradioThread::run()
             break;
         }
 
-        bool any_outstanding_broadcasts = false;
-        for (auto con : connections_copy) {
-            if (!con->queue_send_.empty() || con->retry_) {
-                if (con->broadcast_) {
-                    any_outstanding_broadcasts = true;
-                    break;
-                }
-            }
+        std::vector<RadioSchedule::Connection> ready;
+        for (const auto& con : connections_copy) {
+            const std::lock_guard<std::mutex> lock(con->queue_send_mutex_);
+            ready.push_back({con->broadcast_,
+                con->queue_send_.size() + (con->retry_ ? 1u : 0u), con->useAutoPing_});
         }
 
-        for (auto con : connections_copy) {
-
-            // if this queue has nothing to do and we can't even send a ping, skip
-            if (con->queue_send_.empty() && !con->retry_ && !con->useAutoPing_) {
-                continue;
-            }
-
-            // if there are outstanding broadcasts, skip all non-broadcasting connections
-            if (any_outstanding_broadcasts && !con->broadcast_) {
-                continue;
-            }
+        for (const auto index : schedule.next(ready)) {
+            const auto& con = connections_copy[index];
 
         // for (auto con : connections_) {
             // const std::lock_guard<std::mutex> con_lock(con->alive_mutex_);

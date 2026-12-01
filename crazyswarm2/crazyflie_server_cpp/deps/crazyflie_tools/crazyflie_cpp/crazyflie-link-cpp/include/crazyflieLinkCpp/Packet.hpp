@@ -25,6 +25,7 @@ class Packet
   friend class Connection;
   friend class CrazyradioThread;
   friend class CrazyflieUSBThread;
+  friend class OutgoingPacketQueue;
 
 public:
   Packet() 

@@ -6,7 +6,7 @@ import time
 import numpy as np
 import rclpy
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from crazyflie_interfaces.msg import LogDataGeneric
 from motion_capture_tracking_interfaces.msg import NamedPoseArray
 
@@ -27,9 +27,22 @@ class StateEstimate:
 
 
 def decode_state(values, received_at, frame_id=''):
+    """Validate the logged field ranges before accepting a combined packet.
+
+    These are representation limits, not the mission's flight envelope. Real
+    excessive tilt must still reach the supervisor instead of being hidden.
+    """
     values = np.asarray(values, dtype=float)
     if values.shape != (9,) or not np.isfinite(values).all():
         raise ValueError('Expected 9 finite values: position, roll/pitch/yaw, velocity')
+    # stateEstimateZ position/velocity are signed int16 millimetre fields.
+    compressed = values[[0, 1, 2, 6, 7, 8]]
+    if np.any(compressed < -32768) or np.any(compressed > 32767):
+        raise ValueError('Position/velocity outside signed int16 telemetry range')
+    # Firmware Euler angles are bounded by +/-180 degrees. Allow a small
+    # rounding margin at the wrap boundary; never clamp corrupt values.
+    if np.any(np.abs(values[3:6]) > 180.001):
+        raise ValueError('Attitude outside +/-180 degree telemetry range')
     return StateEstimate(values[:3] * 0.001, values[6:9] * 0.001,
                          values[3:6].copy(), received_at, frame_id)
 
@@ -50,7 +63,8 @@ class StateEstimateReader:
         self.state = None
         self.timestamp = None
         self.subscription = node.create_subscription(
-            LogDataGeneric, self.topic, self._callback, qos_profile_sensor_data)
+            LogDataGeneric, self.topic, self._callback,
+            QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT))
 
     def _callback(self, message):
         # A repeated onboard timestamp must not keep frozen telemetry fresh.
@@ -61,7 +75,9 @@ class StateEstimateReader:
         try:
             state = decode_state(message.values, time.monotonic(), message.header.frame_id)
         except ValueError as error:
-            self.node.get_logger().error(f'{self.topic}: {error}', throttle_duration_sec=2.0)
+            self.node.get_logger().warning(
+                f'{self.topic}: discarding invalid state sample: {error}',
+                throttle_duration_sec=2.0)
             return
         self.timestamp, self.state = message.timestamp, state
 
@@ -76,14 +92,15 @@ class StateEstimateReader:
 
 
 class MocapPoseGuard:
-    def __init__(self, node, crazyflie_id, max_message_age=0.15):
+    def __init__(self, node, crazyflie_id, max_message_age=0.15, *, subscribe=True):
         self.node = node
         self.max_message_age = max_message_age
         self.name = normalize_cf_id(crazyflie_id)
         self.position = None
         self.received_at = None
-        self.subscription = node.create_subscription(
+        self.subscription = (node.create_subscription(
             NamedPoseArray, '/poses', self._callback, qos_profile_sensor_data)
+            if subscribe else None)
 
     def _callback(self, message):
         if not message_is_fresh(self.node, message, self.max_message_age):
@@ -101,6 +118,30 @@ class MocapPoseGuard:
         if self.received_at is None or time.monotonic() - self.received_at > max_age:
             raise StateEstimateUnavailable(f'Mocap /poses entry for {self.name} is missing/stale')
         return self.position
+
+
+class MocapPoseCache:
+    """One /poses subscription updates all named guards in one pass."""
+
+    def __init__(self, node, names, max_message_age=0.15):
+        self.node, self.max_message_age = node, max_message_age
+        self.guards = {normalize_cf_id(name): MocapPoseGuard(
+            node, name, max_message_age=max_message_age, subscribe=False) for name in names}
+        self.subscription = node.create_subscription(
+            NamedPoseArray, '/poses', self._callback, qos_profile_sensor_data)
+
+    def _callback(self, message):
+        if not message_is_fresh(self.node, message, self.max_message_age):
+            return
+        received_at = time.monotonic()
+        for named in message.poses:
+            guard = self.guards.get(named.name)
+            if guard is None:
+                continue
+            point = named.pose.position
+            position = np.array([point.x, point.y, point.z], dtype=float)
+            if np.isfinite(position).all():
+                guard.position, guard.received_at = position, received_at
 
 
 def main(args=None):

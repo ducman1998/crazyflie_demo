@@ -106,6 +106,14 @@ public:
 
   void send(const Packet& p);
 
+  // Replace an unsent packet from the same port/channel/command-type stream.
+  // Does not replace a packet already transmitted and awaiting a SafeLink ACK.
+  void sendLatest(const Packet& p);
+
+  // Queue a mode change/stop after discarding unsent latest-only setpoints.
+  // SafeLink retries and ordinary requests are preserved.
+  void sendDiscardingLatest(const Packet& p);
+
   // Updated receive function that can be non-blocking, fully blocking, or use a timeout
   static constexpr unsigned int TimeoutNone = 0;
   static constexpr unsigned int TimeoutBlock = std::numeric_limits<unsigned int>::max();
@@ -125,6 +133,7 @@ public:
   friend std::ostream& operator<<(std::ostream& out, const Connection& p);
 
 private:
+  void enqueue(const Packet& p, bool latest, bool discard_latest);
   std::shared_ptr<ConnectionImpl> impl_;
 };
 

@@ -89,6 +89,7 @@ void CrazyflieUSBThread::run()
                 if (success) {
                     ++connection_->statistics_.sent_count;
                     connection_->queue_send_.pop();
+                    --connection_->statistics_.enqueued_count;
                 }
             }
         }

@@ -48,7 +48,7 @@ all:
                stabilizer.roll, stabilizer.pitch, stabilizer.yaw,
                stateEstimateZ.vx, stateEstimateZ.vy, stateEstimateZ.vz]
       supervisor:
-        frequency: 10
+        frequency: 1
         vars: [supervisor.info]
   firmware_params:
     commander:

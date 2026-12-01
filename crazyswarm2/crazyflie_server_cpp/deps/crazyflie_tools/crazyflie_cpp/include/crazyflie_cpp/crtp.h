@@ -531,7 +531,18 @@ struct crtpLogControlResponse
 
   static crtpLogControlResult result(const bitcraze::crazyflieLinkCpp::Packet &p)
   {
-    return p.payloadAt<crtpLogControlResult>(2);
+    return static_cast<crtpLogControlResult>(p.payloadAt<uint8_t>(2));
+  }
+
+  static bool matches(const bitcraze::crazyflieLinkCpp::Packet &p,
+                      const bitcraze::crazyflieLinkCpp::Packet &request)
+  {
+    // Reset has no block ID; its response byte 1 is unspecified. Other logging
+    // commands must acknowledge both the requested command and the block ID.
+    return valid(p) && request.payloadSize() >= 1 &&
+           command(p) == request.payloadAt<uint8_t>(0) &&
+           (command(p) == 5 || (request.payloadSize() >= 2 &&
+                               requestByte1(p) == request.payloadAt<uint8_t>(1)));
   }
 };
 
@@ -803,11 +814,13 @@ public:
       float x, float y, float z, float yawRate)
       : Packet(0x07, 0, 17)
   {
-    setPayloadAt<uint8_t>(0, 1);        // type
-    setPayloadAt<float>(1, x);          // m
-    setPayloadAt<float>(5, y);          // m
-    setPayloadAt<float>(9, z);          // m
-    setPayloadAt<float>(13, yawRate);   // rad
+    setPayloadAt<uint8_t>(0, 1);        // legacy velocity world type
+    setPayloadAt<float>(1, x);          // m/s
+    setPayloadAt<float>(5, y);          // m/s
+    setPayloadAt<float>(9, z);          // m/s
+    // Firmware's legacy decoder negates yaw rate. Match cflib's conversion
+    // so positive API yaw rate increases the estimator yaw angle.
+    setPayloadAt<float>(13, -yawRate);  // deg/s
   }
 };
 

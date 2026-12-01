@@ -11,6 +11,7 @@ from .state_estimate import StateEstimateUnavailable, message_is_fresh
 
 
 class SupervisorReader:
+    max_age = 3.0  # Three periods of the default 1 Hz supervisor log.
     CAN_ARM = 1 << 0
     ARMED = 1 << 1
     AUTO_ARM = 1 << 2
@@ -23,12 +24,18 @@ class SupervisorReader:
 
     def __init__(self, node, crazyflie_id):
         self.node = node
+        if not node.has_parameter('supervisor_timeout'):
+            node.declare_parameter('supervisor_timeout', self.max_age)
+        self.max_age = float(node.get_parameter('supervisor_timeout').value)
+        if not math.isfinite(self.max_age) or self.max_age <= 0:
+            raise ValueError('supervisor_timeout must be finite and positive')
         self.topic = '/' + normalize_cf_id(crazyflie_id) + '/supervisor'
         self.info = self.timestamp = self.received_at = None
         self.subscription = node.create_subscription(
             LogDataGeneric, self.topic, self._callback, qos_profile_sensor_data)
 
     def _callback(self, message):
+        # Transport backlog is separate from the interval between generated logs.
         if message.timestamp == self.timestamp or not message_is_fresh(self.node, message, 0.3):
             return
         if len(message.values) != 1:
@@ -40,11 +47,17 @@ class SupervisorReader:
         self.received_at = time.monotonic()
 
     def snapshot(self, newer_than=0.0):
-        if (self.received_at is None or self.received_at < newer_than
-                or time.monotonic() - self.received_at > 0.3):
+        if self.received_at is None:
             raise StateEstimateUnavailable(
-                f'Waiting for fresh firmware feedback on {self.topic}; '
-                'restart server.launch.py after rebuilding')
+                f'Waiting for firmware feedback on {self.topic}; '
+                'enable supervisor logging with minimal_logging:=false')
+        age = time.monotonic() - self.received_at
+        if age > self.max_age:
+            raise StateEstimateUnavailable(
+                f'Stale firmware feedback on {self.topic}: age={age:.2f} s '
+                f'exceeds supervisor_timeout={self.max_age:g} s')
+        if self.received_at < newer_than:
+            raise StateEstimateUnavailable(f'Waiting for newer firmware feedback on {self.topic}')
         return self.info
 
     @classmethod

@@ -252,14 +252,41 @@ std::vector<std::string> Connection::scan_selected(const std::vector<std::string
 
 void Connection::send(const Packet& p)
 {
+  enqueue(p, false, false);
+}
+
+void Connection::sendLatest(const Packet& p)
+{
+  enqueue(p, true, false);
+}
+
+void Connection::sendDiscardingLatest(const Packet& p)
+{
+  enqueue(p, false, true);
+}
+
+void Connection::enqueue(const Packet& p, bool latest, bool discard_latest)
+{
   const std::lock_guard<std::mutex> lock(impl_->queue_send_mutex_);
   if (!impl_->runtime_error_.empty()) {
     throw std::runtime_error(impl_->runtime_error_);
   }
 
-  p.seq_ = impl_->statistics_.enqueued_count;
-  impl_->queue_send_.push(p);
-  ++impl_->statistics_.enqueued_count;
+  const auto previous_size = impl_->queue_send_.size();
+  if (discard_latest) {
+    impl_->queue_send_.discardLatest();
+  }
+  if (latest) {
+    impl_->queue_send_.pushLatest(p);
+  } else {
+    impl_->queue_send_.push(p);
+  }
+  const auto current_size = impl_->queue_send_.size();
+  if (current_size >= previous_size) {
+    impl_->statistics_.enqueued_count += current_size - previous_size;
+  } else {
+    impl_->statistics_.enqueued_count -= previous_size - current_size;
+  }
 }
 
 Packet Connection::receive(unsigned int timeout_in_ms)

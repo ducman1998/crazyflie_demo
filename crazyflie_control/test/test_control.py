@@ -1,4 +1,5 @@
 import math
+from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 import time
@@ -12,10 +13,11 @@ from crazyflie_control.cascaded_pid import (
     legacy_fields,
 )
 from crazyflie_control.configuration import (
-    normalize_cf_id, selected_configuration, STATE_LOG_RATES_HZ, STATE_VARIABLES,
+    enabled_configuration, normalize_cf_id, selected_configuration, STATE_LOG_RATES_HZ,
 )
 from crazyflie_control.state_estimate import (
-    decode_state, message_is_fresh, MocapPoseGuard, StateEstimateReader, StateEstimateUnavailable,
+    decode_state, message_is_fresh, MocapPoseCache, MocapPoseGuard, StateEstimateReader,
+    StateEstimateUnavailable,
 )
 from crazyflie_control.supervisor import SupervisorReader
 
@@ -51,11 +53,10 @@ def test_selection_enables_only_requested_robot_without_changing_inventory():
     assert list(chosen['robots']) == ['cf3']
     assert chosen['robots']['cf3']['enabled']
     assert not source['robots']['cf3']['enabled']
-    log = chosen['robots']['cf3']['firmware_logging']['custom_topics']['state_estimate']
-    assert log['frequency'] == 50 and log['vars'] == STATE_VARIABLES
-    supervisor_log = chosen['robots']['cf3']['firmware_logging']['custom_topics']['supervisor']
-    assert supervisor_log == {'frequency': 10, 'vars': ['supervisor.info']}
-    assert source['all']['firmware_logging']['custom_topics']['state_estimate']['vars'] == STATE_VARIABLES
+    expected = deepcopy(source)
+    expected['robots'] = {'cf3': deepcopy(source['robots']['cf3'])}
+    expected['robots']['cf3']['enabled'] = True
+    assert chosen == expected
     with pytest.raises(ValueError, match='absent'):
         selected_configuration(source, 'cf9')
     with pytest.raises(ValueError):
@@ -65,11 +66,13 @@ def test_selection_enables_only_requested_robot_without_changing_inventory():
 @pytest.mark.parametrize('rate', STATE_LOG_RATES_HZ)
 def test_requested_state_logging_rate_applies_at_all_precedence_levels(rate):
     source = yaml.safe_load((Path(__file__).parents[1] / 'config/crazyflies.yaml').read_text())
+    for scope in (source['robot_types']['cf21'], source['robots']['cf3']):
+        scope['firmware_logging'] = deepcopy(source['all']['firmware_logging'])
     chosen = selected_configuration(source, 'cf3', str(rate))
     for scope in (chosen['all'], chosen['robot_types']['cf21'], chosen['robots']['cf3']):
         log = scope['firmware_logging']['custom_topics']['state_estimate']
         assert log['frequency'] == rate and isinstance(log['frequency'], int)
-        assert log['vars'] == STATE_VARIABLES
+        assert log['vars'] == source['all']['firmware_logging']['custom_topics']['state_estimate']['vars']
     assert source['all']['firmware_logging']['custom_topics']['state_estimate']['frequency'] == 50
 
 
@@ -77,6 +80,27 @@ def test_requested_state_logging_rate_applies_at_all_precedence_levels(rate):
 def test_unsupported_state_logging_rates_are_rejected(rate):
     with pytest.raises(ValueError, match='state_log_rate_hz'):
         selected_configuration({}, 'cf3', rate)
+    with pytest.raises(ValueError, match='state_log_rate_hz'):
+        enabled_configuration({}, rate)
+
+
+@pytest.mark.parametrize('rate', [None, '20'])
+def test_swarm_configuration_preserves_source_inventory_and_disabled_logging(rate):
+    source = yaml.safe_load(
+        (Path(__file__).parents[1] / 'config/crazyflie_single_marker.yaml').read_text())
+    source['robots']['cf12']['enabled'] = False
+    source['all']['firmware_logging']['custom_topics'].pop('state_estimate', None)
+    source['robots']['cf11']['firmware_logging'] = {'enabled': False}
+    source['robots']['cf11']['firmware_params'] = {'stabilizer': {'controller': 2}}
+    original = deepcopy(source)
+    chosen = enabled_configuration(source, rate)
+    assert 'cf12' not in chosen['robots']
+    assert source['robots']['cf12']['enabled'] is False
+    assert source == original
+    expected = deepcopy(original)
+    expected['robots'] = {name: robot for name, robot in expected['robots'].items()
+                          if robot['enabled']}
+    assert chosen == expected
 
 
 def test_hover_is_neutral_with_hover_feedforward(controller):
@@ -170,6 +194,60 @@ def test_frozen_log_timestamp_does_not_refresh_state():
         reader.snapshot(max_age=0.2)
 
 
+@pytest.mark.parametrize('index,value', [
+    (0, 32768), (1, -32769), (2, 1e20),
+    (3, -4.1401385353425715e17), (4, 181), (5, 6.306670231743765e22),
+    (6, 32768), (7, -32769), (8, 1e20),
+])
+def test_impossible_finite_state_fields_are_rejected(index, value):
+    values = [0.0] * 9
+    values[index] = value
+    with pytest.raises(ValueError, match='telemetry range'):
+        decode_state(values, 1.0)
+
+
+def test_real_excessive_tilt_and_yaw_wrap_are_not_filtered():
+    for attitude in ([35, -40, 179.999], [-180, 90, -180], [180, -90, 180]):
+        state = decode_state([0, 0, 500, *attitude, 0, 0, 0], 1.0)
+        np.testing.assert_allclose(state.attitude_deg, attitude)
+
+
+def test_corrupt_packet_preserves_last_good_sample_expires_and_recovers(monkeypatch):
+    clock, warnings = [10.0], []
+    monkeypatch.setattr('crazyflie_control.state_estimate.time.monotonic', lambda: clock[0])
+    node = SimpleNamespace(
+        create_subscription=lambda *args: None,
+        get_logger=lambda: SimpleNamespace(warning=lambda text, **kw: warnings.append(text)))
+    reader = StateEstimateReader(node, 'cf10', max_message_age=0.3)
+
+    def message(timestamp, values):
+        return SimpleNamespace(timestamp=timestamp, values=values, header=SimpleNamespace(
+            frame_id='mocap', stamp=SimpleNamespace(sec=0, nanosec=0)))
+
+    good = [296, -353, 110, -2.996, -1.376, 0.328, -39, -23, 303]
+    # Exact impossible values from the failed cf10 flight, in wire units.
+    corrupt = [295, -26179, 23041, -4.1401385353425715e17,
+               -1.0679989531636735e-10, 6.306670231743765e22, -17558, -20906, -19030]
+    reader._callback(message(1, corrupt))
+    with pytest.raises(StateEstimateUnavailable, match='Waiting'):
+        reader.snapshot(0.3)
+    reader._callback(message(2, good))
+    previous = reader.state
+    clock[0] += 0.02
+    reader._callback(message(3, corrupt))
+    assert reader.snapshot(0.3) is previous
+    assert reader.timestamp == 2
+    assert reader.state.received_at == 10.0
+    assert warnings and 'discarding invalid state sample' in warnings[-1]
+    clock[0] += 0.30
+    reader._callback(message(4, corrupt))
+    with pytest.raises(StateEstimateUnavailable, match='stale'):
+        reader.snapshot(0.3)
+    reader._callback(message(5, good))
+    assert reader.snapshot(0.3).received_at == clock[0]
+    assert reader.timestamp == 5
+
+
 def test_mocap_selects_by_name():
     guard = object.__new__(MocapPoseGuard)
     guard.name, guard.position, guard.received_at = 'cf3', None, None
@@ -181,6 +259,27 @@ def test_mocap_selects_by_name():
     np.testing.assert_equal(guard.snapshot(), [3, 0, 0])
     guard._callback(SimpleNamespace(header=header, poses=[named('cf1', 10)]))
     np.testing.assert_equal(guard.snapshot(), [3, 0, 0])
+
+
+def test_shared_mocap_subscription_updates_all_guards_without_refreshing_missing_names():
+    subscriptions = []
+    node = SimpleNamespace(create_subscription=lambda *args: subscriptions.append(args))
+    cache = MocapPoseCache(node, ['cf1', 'cf3'], max_message_age=0.6)
+    assert len(subscriptions) == 1 and subscriptions[0][1] == '/poses'
+    header = SimpleNamespace(stamp=SimpleNamespace(sec=0, nanosec=0))
+
+    def named(name, x):
+        return SimpleNamespace(name=name, pose=SimpleNamespace(position=SimpleNamespace(x=x, y=0, z=0)))
+
+    cache._callback(SimpleNamespace(header=header, poses=[named('cf1', 1), named('cf3', 3)]))
+    np.testing.assert_equal(cache.guards['cf1'].snapshot(0.6), [1, 0, 0])
+    np.testing.assert_equal(cache.guards['cf3'].snapshot(0.6), [3, 0, 0])
+    before = cache.guards['cf3'].received_at
+    cache._callback(SimpleNamespace(header=header, poses=[named('cf1', 2), named('cf3', float('nan'))]))
+    np.testing.assert_equal(cache.guards['cf1'].snapshot(0.6), [2, 0, 0])
+    assert cache.guards['cf3'].received_at == before
+    cache._callback(SimpleNamespace(header=header, poses=[named('cf1', 4)]))
+    assert cache.guards['cf3'].received_at == before
 
 
 def test_queued_old_message_is_rejected_despite_recent_delivery():
@@ -200,7 +299,9 @@ def test_supervisor_rejects_frozen_and_malformed_feedback():
                              header=SimpleNamespace(stamp=SimpleNamespace(sec=0, nanosec=0)))
     reader._callback(sample)
     assert reader.snapshot() == SupervisorReader.ARMED
-    reader.received_at = time.monotonic() - 1
+    reader.received_at = time.monotonic() - 1.1
+    assert reader.snapshot() == SupervisorReader.ARMED  # Normal 1 Hz interval remains usable.
+    reader.received_at = time.monotonic() - 3.1
     reader._callback(sample)
     with pytest.raises(StateEstimateUnavailable):
         reader.snapshot()

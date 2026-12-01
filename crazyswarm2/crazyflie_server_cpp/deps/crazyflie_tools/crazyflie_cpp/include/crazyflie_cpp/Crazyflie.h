@@ -388,6 +388,9 @@ public:
   void triggerLatencyMeasurement();
 
 private:
+  bitcraze::crazyflieLinkCpp::Packet waitForLogControlResponse(
+      const bitcraze::crazyflieLinkCpp::Packet& request);
+
   bitcraze::crazyflieLinkCpp::Packet waitForResponse(
       std::function<bool(const bitcraze::crazyflieLinkCpp::Packet&)> condition);
 
@@ -520,7 +523,7 @@ public:
     }
     m_cf->m_connection.send(req);
     using res = crtpLogControlResponse;
-    auto p = m_cf->waitForResponse(&res::valid);
+    auto p = m_cf->waitForLogControlResponse(req);
     auto result = res::result(p);
     if (result != crtpLogControlResultOk && result != crtpLogControlResultBlockExists)
     {
@@ -539,7 +542,7 @@ public:
     crtpLogStartRequest request(m_id, period);
     m_cf->m_connection.send(request);
     using res = crtpLogControlResponse;
-    auto p = m_cf->waitForResponse(&res::valid);
+    auto p = m_cf->waitForLogControlResponse(request);
     auto result = res::result(p);
     if (result != crtpLogControlResultOk)
     {
@@ -551,8 +554,7 @@ public:
   {
     crtpLogStopRequest request(m_id);
     m_cf->m_connection.send(request);
-    using res = crtpLogControlResponse;
-    m_cf->waitForResponse(&res::valid);
+    m_cf->waitForLogControlResponse(request);
     /* intentionally no checking of result */
   }
 
@@ -628,7 +630,7 @@ public:
     }
     m_cf->m_connection.send(req);
     using res = crtpLogControlResponse;
-    auto p = m_cf->waitForResponse(&res::valid);
+    auto p = m_cf->waitForLogControlResponse(req);
     auto result = res::result(p);
     if (result != crtpLogControlResultOk
         && result != crtpLogControlResultBlockExists) {
@@ -648,7 +650,7 @@ public:
     crtpLogStartRequest request(m_id, period);
     m_cf->m_connection.send(request);
     using res = crtpLogControlResponse;
-    auto p = m_cf->waitForResponse(&res::valid);
+    auto p = m_cf->waitForLogControlResponse(request);
     auto result = res::result(p);
     if (result != crtpLogControlResultOk)
     {
@@ -660,8 +662,7 @@ public:
   {
     crtpLogStopRequest request(m_id);
     m_cf->m_connection.send(request);
-    using res = crtpLogControlResponse;
-    m_cf->waitForResponse(&res::valid);
+    m_cf->waitForLogControlResponse(request);
     /* intentionally no checking of result */
   }
 

@@ -65,4 +65,28 @@ install(TARGETS
   crazyflie_server
   DESTINATION lib/${PROJECT_NAME})
 
+if(BUILD_TESTING)
+  find_package(ament_cmake_test REQUIRED)
+  add_executable(test_velocity_world_yaw test/test_velocity_world_yaw.cpp)
+  ament_add_test(velocity_world_yaw
+    COMMAND $<TARGET_FILE:test_velocity_world_yaw>
+    GENERATE_RESULT_FOR_RETURN_CODE_ZERO)
+  add_executable(test_logging_reset test/test_logging_reset.cpp)
+  ament_add_test(logging_reset
+    COMMAND $<TARGET_FILE:test_logging_reset>
+    GENERATE_RESULT_FOR_RETURN_CODE_ZERO)
+  add_executable(test_radio_traffic test/test_radio_traffic.cpp)
+  target_include_directories(test_radio_traffic PRIVATE
+    deps/crazyflie_tools/crazyflie_cpp/crazyflie-link-cpp/src)
+  target_link_libraries(test_radio_traffic pthread)
+  ament_add_test(radio_traffic
+    COMMAND $<TARGET_FILE:test_radio_traffic>
+    GENERATE_RESULT_FOR_RETURN_CODE_ZERO)
+  add_executable(test_mocap_routing test/test_mocap_routing.cpp)
+  target_link_libraries(test_mocap_routing ${motion_capture_tracking_interfaces_TARGETS})
+  ament_add_test(mocap_routing
+    COMMAND $<TARGET_FILE:test_mocap_routing>
+    GENERATE_RESULT_FOR_RETURN_CODE_ZERO)
+endif()
+
 ament_package()

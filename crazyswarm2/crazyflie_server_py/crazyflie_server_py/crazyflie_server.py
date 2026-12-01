@@ -36,6 +36,7 @@ from rcl_interfaces.msg import ParameterDescriptor, ParameterType, SetParameters
 import rclpy
 from rclpy.duration import Duration
 from rclpy.node import Node
+from rclpy.parameter import Parameter
 from rclpy.qos import QoSHistoryPolicy, QoSProfile, QoSReliabilityPolicy
 from sensor_msgs.msg import Imu, LaserScan
 from std_msgs.msg import String
@@ -100,6 +101,9 @@ class CrazyflieServer(Node):
             allow_undeclared_parameters=True,
             automatically_declare_parameters_from_overrides=True,
         )
+
+        if not self.has_parameter('firmware_params.reset_estimator_on_connect'):
+            self.declare_parameter('firmware_params.reset_estimator_on_connect', True)
 
         # Turn ROS parameters into a dictionary
         self._ros_parameters = self._param_to_dict(self._parameters)
@@ -336,14 +340,56 @@ class CrazyflieServer(Node):
         try:
             self.time_open_link = self.get_clock().now().nanoseconds * 1e-9
             self.swarm.open_links()
-        except Exception:
+            self._initialize_swarm()
+        except Exception as error:
             # Close node if one of the Crazyflies can not be found
-            self.get_logger().info('Error!: One or more Crazyflies can not be found. ')
+            self.swarm.close_links()
+            self.get_logger().error(f'Crazyflie server initialization failed: {error}')
             self.get_logger().info(
                 'Check if you got the right URIs, if they are turned on'
                 + ' or if your script have proper access to a Crazyradio PA'
             )
-            exit()
+            raise
+
+    def _initialize_swarm(self):
+        """Apply parameters and reset estimators before exposing telemetry or commands."""
+        # Run on the constructor thread, leaving cflib's receive callbacks free.
+        if self.swarm.query_all_values_on_connect:
+            self.swarm.parallel_safe(lambda scf: scf.wait_for_params())
+        self._init_parameters()
+        self._reset_estimators()
+        self.add_on_set_parameters_callback(self._parameters_callback)
+        self._init_logging()
+        self._init_topics_and_services()
+
+    def _reset_estimators(self):
+        """Pulse the Kalman reset parameter for every enabled physical Crazyflie."""
+        if not self._ros_parameters['firmware_params']['reset_estimator_on_connect']:
+            return
+        # Validate all TOCs before sending any writes. Raw writes support the
+        # TOC-only connection path, just like other startup firmware parameters.
+        for uri in self.uris:
+            element = self.swarm._cfs[uri].cf.param.toc.toc.get('kalman', {}).get(
+                'resetEstimation')
+            if element is None or element.ctype != 'uint8_t':
+                raise RuntimeError(
+                    f'[{self.cf_dict[uri]}] kalman.resetEstimation uint8_t is unavailable')
+        for value in (1, 0):
+            for uri in self.uris:
+                self.swarm._cfs[uri].cf.param.set_value_raw(
+                    'kalman.resetEstimation', type_cf_param_to_index['uint8_t'], value)
+            if value == 1:
+                time.sleep(0.1)
+        # Keep ROS mirrors consistent without forwarding these cache updates:
+        # the firmware-parameter callback is registered only after this method.
+        parameters = [Parameter(f'{self.cf_dict[uri]}.params.kalman.resetEstimation', value=0)
+                      for uri in self.uris
+                      if self.has_parameter(f'{self.cf_dict[uri]}.params.kalman.resetEstimation')]
+        if parameters:
+            for result in self.set_parameters(parameters):
+                if not result.successful:
+                    raise RuntimeError(f'Could not cache estimator reset: {result.reason}')
+        self.get_logger().info('Kalman reset pulses sent for all Crazyflies; starting telemetry')
 
     def _init_topics_and_services(self):
 
@@ -521,11 +567,6 @@ class CrazyflieServer(Node):
             self.get_logger().info(
                 f'All Crazyflies are connected! It took {elapsed} seconds'
             )
-            self._init_topics_and_services()
-            self._init_logging()
-            if not self.swarm.query_all_values_on_connect:
-                self._init_parameters()
-                self.add_on_set_parameters_callback(self._parameters_callback)
 
         else:
             return
@@ -543,9 +584,6 @@ class CrazyflieServer(Node):
             self.get_logger().info(
                 f'All Crazyflies are fully connected! It took {elapsed} seconds'
             )
-            if self.swarm.query_all_values_on_connect:
-                self._init_parameters()
-                self.add_on_set_parameters_callback(self._parameters_callback)
 
         else:
             return

@@ -1,0 +1,66 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+  - Class: rviz_common/Views
+    Name: Views
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Cell Size: 0.5
+      Plane Cell Count: 30
+      Color: 120; 120; 120
+      Alpha: 0.5
+      Reference Frame: <Fixed Frame>
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Swarm positions, IDs and global frame
+      Enabled: true
+      Namespaces:
+        swarm_positions: true
+        swarm_ids: true
+        swarm_trajectories: true
+        global_frame: true
+      Topic:
+        Value: /swarm/positions
+        Depth: 10
+        Reliability Policy: Reliable
+        Durability Policy: Volatile
+        History Policy: Keep Last
+    - Class: rviz_default_plugins/TF
+      Name: Drone TF frames
+      Enabled: true
+      Frames:
+        All Enabled: true
+      Frame Timeout: 1
+      Marker Scale: 1.25
+      Show Axes: true
+      Show Arrows: false
+      Show Names: false
+      Update Interval: 0
+  Enabled: true
+  Global Options:
+    Fixed Frame: mocap
+    Background Color: 35; 35; 40
+    Frame Rate: 30
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/FocusCamera
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Name: Current View
+      Distance: 6
+      Pitch: 0.8
+      Yaw: 0.8
+      Target Frame: <Fixed Frame>
+      Focal Point:
+        X: 0
+        Y: 0
+        Z: 0.5
+Window Geometry:
+  Width: 1200
+  Height: 800

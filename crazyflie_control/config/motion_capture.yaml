@@ -26,7 +26,7 @@
           p2: [-0.042, -0.042, 0.0  ]  # back right  (M2)
           p3: [ 0.042, -0.042, 0.0  ]  # front right (M1)
       default_single_marker:
-        offset: [0.0, -0.01, -0.04]
+        offset: [0.01, 0.0, -0.04]
         points:
           p0: [0.0177184,0.0139654,0.0557585]
       mocap_deck:

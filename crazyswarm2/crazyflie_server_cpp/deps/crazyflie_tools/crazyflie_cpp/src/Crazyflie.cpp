@@ -4,6 +4,7 @@
 
 #include "Crazyflie.h"
 #include "crtp.h"
+#include "logging_reset.h"
 #include "crtpBootloader.h"
 #include "crtpNRF51.h"
 
@@ -57,7 +58,8 @@ std::string Crazyflie::broadcastUriFromUnicastUri(
     return std::string();
   }
 
-  return "radiobroadcast://*/" + match[2].str() + "/" + match[3].str();
+  // Keep explicit USB radio assignments consistent for broadcast and unicast.
+  return "radiobroadcast://" + match[1].str() + "/" + match[2].str() + "/" + match[3].str();
 }
 
 std::string Crazyflie::uri() const
@@ -111,20 +113,28 @@ std::string Crazyflie::getDeviceTypeName()
 void Crazyflie::sendArmingRequest(bool arm)
 {
   crtpArmingRequest req(arm);
-  m_connection.send(req);
+  m_connection.sendDiscardingLatest(req);
 }
 
 void Crazyflie::logReset()
 {
-  crtpLogResetRequest request;
-  m_connection.send(request);
-  using res = crtpLogControlResponse;
-  auto p = waitForResponse(&res::valid);
-  auto result = res::result(p);
-  if (result != crtpLogControlResultOk)
-  {
-    throw std::runtime_error("Could not start log block!");
+  try {
+    crazyflie_detail::resetLogging(
+        m_connection,
+        [this](const bitcraze::crazyflieLinkCpp::Packet& p) { processPacket(p); },
+        [this](const std::string& message) { m_logger.warning(message); },
+        [] { return std::chrono::steady_clock::now(); });
+  } catch (const std::exception& error) {
+    throw std::runtime_error("Logging reset failed for " + uri() + ": " + error.what());
   }
+}
+
+bitcraze::crazyflieLinkCpp::Packet Crazyflie::waitForLogControlResponse(
+    const bitcraze::crazyflieLinkCpp::Packet& request)
+{
+  return waitForResponse([&request](const bitcraze::crazyflieLinkCpp::Packet& p) {
+    return crtpLogControlResponse::matches(p, request);
+  });
 }
 
 void Crazyflie::sendSetpoint(
@@ -134,19 +144,19 @@ void Crazyflie::sendSetpoint(
   uint16_t thrust)
 {
   crtpSetpointRequest req(roll, pitch, yawrate, thrust);
-  m_connection.send(req);
+  m_connection.sendDiscardingLatest(req);
 }
 
 void Crazyflie::sendStop()
 {
   crtpStopRequest req;
-  m_connection.send(req);
+  m_connection.sendDiscardingLatest(req);
 }
 
 void Crazyflie::emergencyStop()
 {
   crtpEmergencyStopRequest req;
-  m_connection.send(req);
+  m_connection.sendDiscardingLatest(req);
 }
 
 void Crazyflie::emergencyStopWatchdog()
@@ -162,7 +172,7 @@ void Crazyflie::sendPositionSetpoint(
   float yaw)
 {
   crtpPositionSetpointRequest req(x, y, z, yaw);
-  m_connection.send(req);
+  m_connection.sendDiscardingLatest(req);
 }
 
 void Crazyflie::sendHoverSetpoint(
@@ -172,7 +182,7 @@ void Crazyflie::sendHoverSetpoint(
   float zDistance)
 {
   crtpHoverSetpointRequest req(vx, vy, yawrate, zDistance);
-  m_connection.send(req);
+  m_connection.sendDiscardingLatest(req);
 }
 
 void Crazyflie::sendFullStateSetpoint(
@@ -188,7 +198,7 @@ void Crazyflie::sendFullStateSetpoint(
       ax, ay, az,
       qx, qy, qz, qw,
       rollRate, pitchRate, yawRate);
-  m_connection.send(req);
+  m_connection.sendDiscardingLatest(req);
 }
 
 void Crazyflie::sendVelocityWorldSetpoint(
@@ -196,13 +206,13 @@ void Crazyflie::sendVelocityWorldSetpoint(
 {
   crtpVelocityWorldSetpointRequest req(
       x, y, z, yawRate);
-  m_connection.send(req);
+  m_connection.sendLatest(req);
 }
 
 void Crazyflie::notifySetpointsStop(uint32_t remainValidMillisecs)
 {
   crtpNotifySetpointsStopRequest req(remainValidMillisecs);
-  m_connection.send(req);
+  m_connection.sendDiscardingLatest(req);
 }
 
 #if 0
@@ -1076,25 +1086,25 @@ void Crazyflie::setGroupMask(uint8_t groupMask)
 void Crazyflie::takeoff(float height, float duration, uint8_t groupMask)
 {
   crtpCommanderHighLevelTakeoffRequest req(groupMask, height, duration);
-  m_connection.send(req);
+  m_connection.sendDiscardingLatest(req);
 }
 
 void Crazyflie::land(float height, float duration, uint8_t groupMask)
 {
   crtpCommanderHighLevelLandRequest req(groupMask, height, duration);
-  m_connection.send(req);
+  m_connection.sendDiscardingLatest(req);
 }
 
 void Crazyflie::stop(uint8_t groupMask)
 {
   crtpCommanderHighLevelStopRequest req(groupMask);
-  m_connection.send(req);
+  m_connection.sendDiscardingLatest(req);
 }
 
 void Crazyflie::goTo(float x, float y, float z, float yaw, float duration, bool relative, uint8_t groupMask)
 {
   crtpCommanderHighLevelGoToRequest req(groupMask, relative, x, y, z, yaw, duration);
-  m_connection.send(req);
+  m_connection.sendDiscardingLatest(req);
 }
 
 void Crazyflie::uploadTrajectory(
@@ -1170,7 +1180,7 @@ void Crazyflie::startTrajectory(
   uint8_t groupMask)
 {
   crtpCommanderHighLevelStartTrajectoryRequest req(groupMask, relative, reversed, trajectoryId, timescale);
-  m_connection.send(req);
+  m_connection.sendDiscardingLatest(req);
 }
 
 void Crazyflie::readUSDLogFile(

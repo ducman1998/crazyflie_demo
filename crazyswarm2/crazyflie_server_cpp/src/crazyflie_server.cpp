@@ -2,6 +2,7 @@
 #include <set>
 #include <vector>
 #include <regex>
+#include <cmath>
 
 #include <crazyflie_cpp/Crazyflie.h>
 
@@ -33,6 +34,7 @@
 #include "crazyflie_interfaces/msg/status.hpp"
 #include "crazyflie_interfaces/msg/log_data_generic.hpp"
 #include "crazyflie_interfaces/msg/connection_statistics_array.hpp"
+#include "mocap_routing.hpp"
 
 using std::placeholders::_1;
 using std::placeholders::_2;
@@ -219,7 +221,7 @@ public:
     subscription_cmd_vel_legacy_ = node->create_subscription<geometry_msgs::msg::Twist>(name + "/cmd_vel_legacy", rclcpp::SystemDefaultsQoS(), std::bind(&CrazyflieROS::cmd_vel_legacy_changed, this, _1), sub_opt_cf_cmd);
     subscription_cmd_full_state_ = node->create_subscription<crazyflie_interfaces::msg::FullState>(name + "/cmd_full_state", rclcpp::SystemDefaultsQoS(), std::bind(&CrazyflieROS::cmd_full_state_changed, this, _1), sub_opt_cf_cmd);
     subscription_cmd_position_ = node->create_subscription<crazyflie_interfaces::msg::Position>(name + "/cmd_position", rclcpp::SystemDefaultsQoS(), std::bind(&CrazyflieROS::cmd_position_changed, this, _1), sub_opt_cf_cmd);
-    subscription_cmd_velocity_world_ = node->create_subscription<crazyflie_interfaces::msg::VelocityWorld>(name + "/cmd_velocity_world", rclcpp::SystemDefaultsQoS(), std::bind(&CrazyflieROS::cmd_velocity_world_changed, this, _1), sub_opt_cf_cmd);
+    subscription_cmd_velocity_world_ = node->create_subscription<crazyflie_interfaces::msg::VelocityWorld>(name + "/cmd_velocity_world", rclcpp::QoS(rclcpp::KeepLast(1)), std::bind(&CrazyflieROS::cmd_velocity_world_changed, this, _1), sub_opt_cf_cmd);
     subscription_cmd_hover_ = node->create_subscription<crazyflie_interfaces::msg::Hover>(name + "/cmd_hover", rclcpp::SystemDefaultsQoS(), std::bind(&CrazyflieROS::cmd_hover_changed, this, _1), sub_opt_cf_cmd);
 
     publisher_robot_description_ = node->create_publisher<std_msgs::msg::String>(name + "/robot_description",
@@ -260,7 +262,13 @@ public:
 
     auto start = std::chrono::system_clock::now();
 
-    cf_.logReset();
+    RCLCPP_INFO(logger_, "[%s] Resetting previous firmware logging configuration...", name_.c_str());
+    try {
+      cf_.logReset();
+    } catch (const std::exception& error) {
+      RCLCPP_ERROR(logger_, "[%s] Startup failed: %s", name_.c_str(), error.what());
+      throw;
+    }
 
     auto node_parameters_iface = node->get_node_parameters_interface();
     const std::map<std::string, rclcpp::ParameterValue> &parameter_overrides =
@@ -413,6 +421,23 @@ public:
           throw std::runtime_error("Could not cache " + paramName + ": " + result.reason);
         }
       }
+    }
+
+    // Reset after startup parameters (including estimator selection) and before
+    // any logging starts. This applies to every enabled physical drone for any launch.
+    if (node->get_parameter("firmware_params.reset_estimator_on_connect").as_bool()) {
+      RCLCPP_INFO(logger_, "[%s] Resetting Kalman estimator...", name_.c_str());
+      cf_.setParamByName<uint8_t>("kalman", "resetEstimation", 1);
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      cf_.setParamByName<uint8_t>("kalman", "resetEstimation", 0);
+      const auto reset_param = name_ + ".params.kalman.resetEstimation";
+      if (node->has_parameter(reset_param)) {
+        const auto result = node->set_parameter(rclcpp::Parameter(reset_param, 0));
+        if (!result.successful) {
+          throw std::runtime_error("Could not cache " + reset_param + ": " + result.reason);
+        }
+      }
+      RCLCPP_INFO(logger_, "[%s] Kalman estimator reset; starting telemetry", name_.c_str());
     }
 
     // Reference Frame
@@ -1246,6 +1271,13 @@ public:
     this->declare_parameter("all.broadcasts.num_repeats", 15);
     this->declare_parameter("all.broadcasts.delay_between_repeats_ms", 1);
     this->declare_parameter("firmware_params.query_all_values_on_connect", false);
+    this->declare_parameter("firmware_params.reset_estimator_on_connect", true);
+    // Zero preserves immediate forwarding for launch files that do not set a cap.
+    mocap_forward_rate_hz_ = this->declare_parameter("mocap_forward_rate_hz", 0.0);
+    if (!std::isfinite(mocap_forward_rate_hz_) || mocap_forward_rate_hz_ < 0.0 ||
+        mocap_forward_rate_hz_ > 1e9) {
+      throw std::invalid_argument("mocap_forward_rate_hz must be finite and between 0 and 1e9");
+    }
 
     broadcasts_num_repeats_ = this->get_parameter("all.broadcasts.num_repeats").get_parameter_value().get<int>();
     broadcasts_delay_between_repeats_ms_ = this->get_parameter("all.broadcasts.delay_between_repeats_ms").get_parameter_value().get<int>();
@@ -1318,6 +1350,7 @@ public:
             broadcaster_.at(broadcastUri).get()));
 
           update_name_to_id_map(name, crazyflies_[name]->id());
+          name_to_broadcast_uri_.emplace(name, broadcastUri);
         }
         else if (constr == "none") {
           // we still might want to track this object, so update our map
@@ -1329,6 +1362,8 @@ public:
       }
     }
 
+    RCLCPP_INFO(logger_,
+        "[all] Radio-local mocap routing enabled; world-velocity commands keep only the latest unsent setpoint");
     this->declare_parameter("poses_qos_deadline", 100.0f);
     double poses_qos_deadline = this->get_parameter("poses_qos_deadline").get_parameter_value().get<double>();
 
@@ -1337,6 +1372,21 @@ public:
     sensor_data_qos.deadline(rclcpp::Duration(0/*s*/, 1e9/poses_qos_deadline /*ns*/));
     sub_poses_ = this->create_subscription<NamedPoseArray>(
       "poses", sensor_data_qos, std::bind(&CrazyflieServer::posesChanged, this, _1), sub_opt_mocap);
+    if (mocap_forward_rate_hz_ > 0.0) {
+      mocap_forward_timer_ = this->create_wall_timer(
+        std::chrono::nanoseconds(static_cast<int64_t>(1e9 / mocap_forward_rate_hz_)),
+        [this]() {
+          // Subscription and timer share a mutually exclusive callback group.
+          // Consume each received frame at most once; never replay it if mocap stops.
+          NamedPoseArray::SharedPtr msg;
+          msg.swap(latest_mocap_);
+          if (msg) {
+            forwardMocap(msg);
+          }
+        }, callback_group_mocap_);
+      RCLCPP_INFO(logger_, "[all] Mocap radio forwarding capped at %.1f Hz (latest frame)",
+                  mocap_forward_rate_hz_);
+    }
 
     // support for all.params
 
@@ -1513,43 +1563,28 @@ private:
   void posesChanged(const NamedPoseArray::SharedPtr msg)
   {
     mocap_data_received_timepoints_.emplace_back(std::chrono::steady_clock::now());
-
-    // Here, we send all the poses to all CFs
-    // In Crazyswarm1, we only sent the poses of the same group (i.e. channel)
-
-
-    // split the message into parts that require position update and pose update
-    std::vector<CrazyflieBroadcaster::externalPosition> data_position;
-    std::vector<CrazyflieBroadcaster::externalPose> data_pose;
-
-    for (const auto& pose : msg->poses) {
-      const auto iter = name_to_id_.find(pose.name);
-      if (iter != name_to_id_.end()) {
-        uint8_t id = iter->second;
-        if (isnan(pose.pose.orientation.w)) {
-          data_position.push_back({id, 
-            (float)pose.pose.position.x, (float)pose.pose.position.y, (float)pose.pose.position.z});
-        } else {
-          data_pose.push_back({id, 
-            (float)pose.pose.position.x, (float)pose.pose.position.y, (float)pose.pose.position.z,
-            (float)pose.pose.orientation.x, (float)pose.pose.orientation.y, (float)pose.pose.orientation.z, (float)pose.pose.orientation.w});
-        }
-      }
+    if (mocap_forward_rate_hz_ > 0.0) {
+      latest_mocap_ = msg;
+    } else {
+      forwardMocap(msg);
     }
+  }
 
-    // send position only updates to the swarm
-    if (data_position.size() > 0) {
-      for (auto &bc : broadcaster_) {
-        auto &cfbc = bc.second;
-        cfbc->sendExternalPositions(data_position);
-      }
+  void forwardMocap(const NamedPoseArray::SharedPtr msg)
+  {
+    std::vector<std::string> destinations;
+    for (const auto& broadcaster : broadcaster_) {
+      destinations.push_back(broadcaster.first);
     }
-
-    // send pose only updates to the swarm
-    if (data_pose.size() > 0) {
-      for (auto &bc : broadcaster_) {
-        auto &cfbc = bc.second;
-        cfbc->sendExternalPoses(data_pose);
+    const auto batches = crazyflie_server_detail::routeMocap(
+        *msg, name_to_id_, name_to_broadcast_uri_, destinations);
+    for (const auto& entry : batches) {
+      auto& broadcaster = broadcaster_.at(entry.first);
+      if (!entry.second.positions.empty()) {
+        broadcaster->sendExternalPositions(entry.second.positions);
+      }
+      if (!entry.second.poses.empty()) {
+        broadcaster->sendExternalPoses(entry.second.poses);
       }
     }
   }
@@ -1724,6 +1759,9 @@ private:
     // subscribers
     rclcpp::Subscription<crazyflie_interfaces::msg::FullState>::SharedPtr subscription_cmd_full_state_;
     rclcpp::Subscription<NamedPoseArray>::SharedPtr sub_poses_;
+    double mocap_forward_rate_hz_;
+    NamedPoseArray::SharedPtr latest_mocap_;
+    rclcpp::TimerBase::SharedPtr mocap_forward_timer_;
 
     // services
     rclcpp::Service<Empty>::SharedPtr service_emergency_;
@@ -1743,6 +1781,7 @@ private:
 
     // maps CF name -> CF id
     std::map<std::string, uint8_t> name_to_id_;
+    std::map<std::string, std::string> name_to_broadcast_uri_;
 
     // global params
     int broadcasts_num_repeats_;

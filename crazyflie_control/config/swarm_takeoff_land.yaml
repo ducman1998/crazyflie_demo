@@ -1,0 +1,52 @@
+swarm_takeoff_land:
+  ros__parameters:
+    # Lowest absolute Z layer in frame_id (m). Close initial XY neighbors are
+    # assigned different layers where possible; all keep their starting XY.
+    takeoff_height: 0.5
+    altitude_layers: 2 # use 1–5; limited to the enabled drone count
+    altitude_layer_spacing: 0.15 # default targets: 0.50, 0.65, 0.80 m
+    # Time-driven ascent reference; no slowdown for height lag or altitude spread.
+    takeoff_duration: 2.5
+    control_rate_hz: 50.0 # cmd_velocity_world stream for each enabled drone
+    # Position feedback becomes bounded world-frame velocity commands.
+    velocity_kp_xy: 2.0 # XY position error gain (1/s)
+    velocity_kp_z: 2.0 # height error gain (1/s)
+    velocity_ki_z: 0.05 # height error integral gain (1/s^2)
+    max_vertical_integral: 0.10 # bounded integral velocity correction (m/s)
+    velocity_damping: 0.4 # estimated velocity error feedback
+    max_horizontal_speed: 0.75 # norm of commanded XY velocity (m/s)
+    max_vertical_speed: 0.75 # commanded vertical speed magnitude (m/s)
+    yaw_kp: 2.5 # yaw error to yaw rate (1/s)
+    max_yaw_rate: 45.0 # deg/s, as forwarded by the local server backends
+    # Starts after estimator AND mocap confirm all drones have settled at height.
+    hover_duration: 2.0
+    # Time-driven reference; each velocity stream stops near its measured ground height.
+    descent_duration: 3.0
+    landing_approach_height: 0.20 # smoothly blend into the final approach within this clearance (m)
+    landing_speed: 0.08 # desired downward speed near contact (m/s)
+    landing_max_acceleration: 0.40 # limit changes in commanded vertical velocity (m/s^2)
+    landing_velocity_ki: 1.0 # near-ground velocity-error integral gain (1/s)
+    landing_touchdown_tolerance: 0.008 # estimator AND mocap clearance above measured ground (m)
+    landing_stop_height: 0.05 # stop velocity and send zero thrust when BOTH heights are this close (m)
+    # Onboard land service is used only for fault/interruption recovery.
+    land_duration: 1.5
+    land_height: 0.02 # recovery land service target offset above each measured ground Z
+
+    # Every drone must pass together; no arming commands during these checks.
+    preflight_window: 3.0
+    preflight_timeout: 45.0
+    preflight_min_samples: 20
+    initial_position_tolerance: 0.15 # maximum distance from inventory seed (m)
+    max_position_spread: 0.05 # norm of XYZ peak-to-peak ranges over the window (m)
+    max_position_drift: 0.02 # movement between first/second half-window means (m)
+    stationary_speed: 0.2 # maximum estimated speed at rest / phase completion (m/s)
+
+    state_timeout: 0.5 # onboard state freshness, also maximum preflight sample gap (s)
+    mocap_timeout: 0.6 # tracked-marker /poses freshness; tolerate brief tracking gaps (s)
+    mocap_tolerance: 0.15 # maximum onboard/mocap position disagreement (m)
+    service_timeout: 5.0
+    phase_timeout: 5.0 # additional wait for arming / reaching height / touchdown
+    height_tolerance: 0.05 # absolute Z error for BOTH estimator and mocap (m)
+    max_altitude_spread: 0.05 # spread of errors relative to each assigned layer (m)
+    position_tolerance: 0.1 # XY error from the measured starting XY at phase completion (m)
+    horizontal_tolerance: 0.3 # radius around each configured XY during flight (m)

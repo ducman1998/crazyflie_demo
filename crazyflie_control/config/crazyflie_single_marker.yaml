@@ -1,0 +1,243 @@
+# Single-marker swarm inventory. server_single_marker.launch.py starts every enabled robot.
+# Set each robot's initial_position near its own marker in mocap metres.
+# The zero positions below are placeholders; use distinct measured positions.
+fileversion: 3
+robots:
+  cf1:
+    enabled: true
+    uri: radio://0/10/2M/E7E7E7E701
+    initial_position: [0.0, 0.0, 0.0]
+    type: cf21
+  cf2:
+    enabled: true
+    uri: radio://0/10/2M/E7E7E7E702
+    initial_position: [0.6, 0.0, 0.0]
+    type: cf21
+  cf3:
+    enabled: true
+    uri: radio://0/10/2M/E7E7E7E703
+    initial_position: [1.2, 0.0, 0.0]
+    type: cf21  
+  cf4:
+    enabled: true
+    uri: radio://0/10/2M/E7E7E7E704
+    initial_position: [1.8, 0.0, 0.0]
+    type: cf21
+  cf5:
+    enabled: true
+    uri: radio://0/10/2M/E7E7E7E705
+    initial_position: [2.4, 0.0, 0.0]
+    type: cf21
+  cf6:
+    enabled: true
+    uri: radio://0/10/2M/E7E7E7E706
+    initial_position: [0.0, -0.6, 0.0] 
+    type: cf21
+  cf7:
+    enabled: true
+    uri: radio://0/10/2M/E7E7E7E707
+    initial_position: [0.6, -0.6, 0.0]
+    type: cf21
+  cf8:
+    enabled: true
+    uri: radio://0/10/2M/E7E7E7E708
+    initial_position: [1.2, -0.6, 0.0]
+    type: cf21
+  cf9:
+    enabled: true
+    uri: radio://0/10/2M/E7E7E7E709
+    initial_position: [1.8, -0.6, 0.0]
+    type: cf21
+  cf10:
+    enabled: true
+    uri: radio://0/10/2M/E7E7E7E710
+    initial_position: [2.4, -0.6, 0.0]
+    type: cf21
+  cf11:
+    enabled: true
+    uri: radio://1/20/2M/E7E7E7E711
+    initial_position: [0.0, -1.2, 0.0]
+    type: cf21
+  cf12:
+    enabled: true
+    uri: radio://1/20/2M/E7E7E7E712
+    initial_position: [0.6, -1.2, 0.0]
+    type: cf21
+  cf13:
+    enabled: true
+    uri: radio://1/20/2M/E7E7E7E713
+    initial_position: [1.2, -1.2, 0.0]
+    type: cf21
+  cf14:
+    enabled: true
+    uri: radio://1/20/2M/E7E7E7E714
+    initial_position: [1.8, -1.2, 0.0]
+    type: cf21
+  cf15:
+    enabled: true
+    uri: radio://1/20/2M/E7E7E7E715
+    initial_position: [2.4, -1.2, 0.0]
+    type: cf21
+  cf16:
+    enabled: true
+    uri: radio://1/20/2M/E7E7E7E716
+    initial_position: [0.0, -1.8, 0.0]
+    type: cf21
+  cf17:
+    enabled: true
+    uri: radio://1/20/2M/E7E7E7E717
+    initial_position: [0.6, -1.8, 0.0]
+    type: cf21
+  cf18:
+    enabled: true
+    uri: radio://1/20/2M/E7E7E7E718
+    initial_position: [1.2, -1.8, 0.0]
+    type: cf21
+  cf19:
+    enabled: true
+    uri: radio://1/20/2M/E7E7E7E719
+    initial_position: [1.8, -1.8, 0.0]
+    type: cf21
+  cf20:
+    enabled: true
+    uri: radio://1/20/2M/E7E7E7E720
+    initial_position: [2.4, -1.8, 0.0]
+    type: cf21
+  cf21:
+    enabled: false
+    uri: radio://0/30/2M/E7E7E7E721
+    initial_position: [0.0, -2.4, 0.0]
+    type: cf21
+  cf22:
+    enabled: false
+    uri: radio://0/30/2M/E7E7E7E722
+    initial_position: [0.6, -2.4, 0.0]
+    type: cf21
+  cf23:
+    enabled: false
+    uri: radio://0/30/2M/E7E7E7E723
+    initial_position: [1.2, -2.4, 0.0]
+    type: cf21
+  cf24:
+    enabled: false
+    uri: radio://0/30/2M/E7E7E7E724
+    initial_position: [1.8, -2.4, 0.0]
+    type: cf21
+  cf25:
+    enabled: false
+    uri: radio://0/30/2M/E7E7E7E725
+    initial_position: [0.0, -3.0, 0.0]
+    type: cf21
+  cf26:
+    enabled: false
+    uri: radio://0/30/2M/E7E7E7E726
+    initial_position: [0.6, -3.0, 0.0]
+    type: cf21
+  cf27:
+    enabled: false
+    uri: radio://0/30/2M/E7E7E7E727
+    initial_position: [1.2, -3.0, 0.0]
+    type: cf21
+  cf28:
+    enabled: false
+    uri: radio://0/30/2M/E7E7E7E728
+    initial_position: [1.8, -3.0, 0.0]
+    type: cf21
+  cf29:
+    enabled: false
+    uri: radio://0/30/2M/E7E7E7E729
+    initial_position: [0.0, -3.6, 0.0]
+    type: cf21
+  cf30:
+    enabled: false
+    uri: radio://0/30/2M/E7E7E7E730
+    initial_position: [0.6, -3.6, 0.0]
+    type: cf21
+  cf31:
+    enabled: false
+    uri: radio://1/40/2M/E7E7E7E731
+    initial_position: [1.2, -3.6, 0.0]
+    type: cf21
+  cf32:
+    enabled: false
+    uri: radio://1/40/2M/E7E7E7E732
+    initial_position: [1.8, -3.6, 0.0]
+    type: cf21
+  cf33:
+    enabled: false
+    uri: radio://1/40/2M/E7E7E7E733
+    initial_position: [0.0, -4.2, 0.0]
+    type: cf21
+  cf34:
+    enabled: false
+    uri: radio://1/40/2M/E7E7E7E734
+    initial_position: [0.6, -4.2, 0.0]
+    type: cf21
+  cf35:
+    enabled: false
+    uri: radio://1/40/2M/E7E7E7E735
+    initial_position: [1.2, -4.2, 0.0]
+    type: cf21
+  cf36:
+    enabled: false
+    uri: radio://1/40/2M/E7E7E7E736
+    initial_position: [1.8, -4.2, 0.0]
+    type: cf21
+  cf37:
+    enabled: false
+    uri: radio://1/40/2M/E7E7E7E737
+    initial_position: [0.0, -4.8, 0.0]
+    type: cf21
+  cf38:
+    enabled: false
+    uri: radio://1/40/2M/E7E7E7E738
+    initial_position: [0.6, -4.8, 0.0]
+    type: cf21
+  cf39:
+    enabled: false
+    uri: radio://1/40/2M/E7E7E7E739
+    initial_position: [1.2, -4.8, 0.0]
+    type: cf21
+  cf40:
+    enabled: false
+    uri: radio://1/40/2M/E7E7E7E740
+    initial_position: [1.8, -4.8, 0.0]
+    type: cf21
+robot_types:
+  cf21:
+    motion_capture:
+      enabled: false  # Enable the C++ server's missing-mocap warnings.
+      tracking: librigidbodytracker
+      marker: default_single_marker
+      dynamics: default
+    big_quad: false
+    battery:
+      voltage_warning: 3.8
+      voltage_critical: 3.7
+    reference_frame: mocap
+all:
+  firmware_logging:
+    enabled: true
+    custom_topics:
+      state_estimate:
+        frequency: 50  # Hz; server launch overrides with state_log_rate_hz
+        # Position (mm), attitude (deg), then velocity (mm/s).
+        vars: [stateEstimateZ.x, stateEstimateZ.y, stateEstimateZ.z,
+               stabilizer.roll, stabilizer.pitch, stabilizer.yaw,
+               stateEstimateZ.vx, stateEstimateZ.vy, stateEstimateZ.vz]
+      supervisor:
+        frequency: 1
+        vars: [supervisor.info]
+  firmware_params:
+    commander:
+      enHighLevel: 1
+    stabilizer:
+      estimator: 2
+      controller: 1
+    locSrv:
+      extPosStdDev: 0.001
+      extQuatStdDev: 0.25
+  reference_frame: mocap
+  broadcasts:
+    num_repeats: 15
+    delay_between_repeats_ms: 1

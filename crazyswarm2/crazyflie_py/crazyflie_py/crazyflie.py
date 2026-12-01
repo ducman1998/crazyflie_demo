@@ -24,14 +24,16 @@ from crazyflie_interfaces.msg import (
 )
 from crazyflie_interfaces.srv import Arm, GoTo, Land, \
     NotifySetpointsStop, StartTrajectory, Takeoff, UploadTrajectory
-from geometry_msgs.msg import Point, PoseStamped
+from geometry_msgs.msg import Point
 import numpy as np
 from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
 from rcl_interfaces.srv import DescribeParameters, GetParameters, ListParameters, SetParameters
 
 import rclpy
 import rclpy.node
+from rclpy.time import Time
 from std_srvs.srv import Empty
+from tf2_ros import Buffer, TransformListener
 import transforms3d
 
 
@@ -119,7 +121,7 @@ class Crazyflie:
         self.prefix = prefix
         self.node = node
 
-        # self.tf = tf
+        self.tf_frame = node.tf_child_frame_template.format(name=cfname).lstrip('/')
 
         self.emergencyService = node.create_client(Empty, prefix + '/emergency')
         self.emergencyService.wait_for_service()
@@ -149,12 +151,6 @@ class Crazyflie:
         self.statusSubscriber = node.create_subscription(
             Status, f'{self.prefix}/status', self.status_topic_callback, 10)
         self.status = {}
-
-        self.poseStampedSubscriber = node.create_subscription(
-            PoseStamped, f'{self.prefix}/pose', self.poseStamped_topic_callback, 10)
-        self.poseStamped = {}
-        self.pose = {}
-        self.position = [0.0, 0.0, 0.0]
 
         # Query some settings
         self.getParamsService = node.create_client(
@@ -502,23 +498,12 @@ class Crazyflie:
         req.arm = arm
         self.armService.call_async(req)
 
-    # def position(self):
-    #     """Returns the last true position measurement from motion capture.
-
-    #     If at least one position measurement for this robot has been received
-    #     from the motion capture system since startup, this function returns
-    #     immediately with the most recent measurement. However, if **no**
-    #     position measurements have been received, it blocks until the first
-    #     one arrives.
-
-    #     Returns:
-    #         position (np.array[3]): Current position. Meters.
-    #     """
-    #     self.tf.waitForTransform(
-    #       '/world', '/cf' + str(self.id), rospy.Time(0), rospy.Duration(10))
-    #     position, quaternion = self.tf.lookupTransform(
-    #       '/world', '/cf' + str(self.id), rospy.Time(0))
-    #     return np.array(position)
+    @property
+    def position(self):
+        """Latest TF position in metres, expressed in the swarm reference frame."""
+        translation = self.node.tf_buffer.lookup_transform(
+            self.node.tf_reference_frame, self.tf_frame, Time()).transform.translation
+        return np.array([translation.x, translation.y, translation.z])
 
     def getParam(self, name):
         """
@@ -796,29 +781,14 @@ class Crazyflie:
         # self.node.get_logger().info(f'Crazyflie.get_status() was called {self.status}')
         return self.status
 
-    def poseStamped_topic_callback(self, msg):
-        """
-        Call back for topic /cfXXX/pose.
-
-        Update the pose attribute every time a pose
-        message is published on the topic /cfXXX/pose
-        """
-        self.poseStamped = {'id': msg.header.frame_id,
-                            'timestamp_sec': msg.header.stamp.sec,
-                            'timestamp_nsec': msg.header.stamp.nanosec,
-                            'pose': msg.pose}
-
-        poseMsg = self.poseStamped['pose']
-
-        self.pose = {'position': poseMsg.position,
-                     'orientation': poseMsg.orientation}
-
-        positionMsg = self.pose['position']
-
-        self.position = [float(positionMsg.x), float(positionMsg.y), float(positionMsg.z)]
-
     def get_pose(self):
-        return self.pose
+        """Latest TF pose, using the same source as position."""
+        transform = self.node.tf_buffer.lookup_transform(
+            self.node.tf_reference_frame, self.tf_frame, Time()).transform
+        return {'position': Point(x=transform.translation.x,
+                                  y=transform.translation.y,
+                                  z=transform.translation.z),
+                'orientation': transform.rotation}
 
     def get_position(self):
         return self.position
@@ -838,9 +808,14 @@ class CrazyflieServer(rclpy.node.Node):
 
     """
 
-    def __init__(self):
+    def __init__(self, reference_frame='world', child_frame_template='{name}'):
         """Initialize the server. Waits for all ROS services before returning."""
         super().__init__('CrazyflieAPI')
+
+        self.tf_reference_frame = reference_frame.lstrip('/')
+        self.tf_child_frame_template = child_frame_template
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
 
         # wait for server to be fully started
         self.emergencyService = self.create_client(Empty, 'all/emergency')
