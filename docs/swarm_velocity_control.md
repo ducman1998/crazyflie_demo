@@ -76,5 +76,7 @@ ros2 launch crazyflie_control swarm_velocity_control.launch.py control_rate_hz:=
 ## 5. Flight Sequence
 
 
-**!!! IMPORTANT:** Before another run, return the drones to their configured starting positions and
+## !!! IMPORTANT:
++ Before another run, return the drones to their configured starting positions and
 restart the server to repeat marker association and estimator reset.
++ A single marker provides position only, so drone's yaw may drift when hovering but can be corrected by onboard state estimator during horizontal acceleration.

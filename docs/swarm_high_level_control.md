@@ -110,7 +110,9 @@ estimators during connection. The flight script then:
 
 Flight commands address enabled drones individually. The position check runs
 before arming; it does not monitor the entire flight or verify onboard estimator
-convergence. One marker supplies position only, so yaw can drift a bit if your drone not moving.
+convergence.
 
-**!!! IMPORTANT:** Before another run, return the drones to their configured starting positions and
+## !!! IMPORTANT:
++ Before another run, return the drones to their configured starting positions and
 restart the server to repeat marker association and estimator reset.
++ A single marker provides position only, so drone's yaw may drift when hovering but can be corrected by onboard state estimator during horizontal acceleration.
