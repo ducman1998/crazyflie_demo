@@ -6,7 +6,7 @@ commands; each drone executes the uploaded trajectory onboard.
 
 ## 1. Requirements
 
-- Crazyflie drones with high-level commander support and one marker each.
+- Crazyflie drones with one marker each.
 - Crazyradio PA radios matching the configured radio URIs.
 - An OptiTrack system streaming raw unlabeled markers over NatNet.
 - A computer with ROS 2 and this workspace built.
