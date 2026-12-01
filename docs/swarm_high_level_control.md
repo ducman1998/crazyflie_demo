@@ -64,9 +64,9 @@ heights in `trajectories/trajectory.yaml`, relative to the current directory.
 This example uses one layer, 1 m above each drone's starting Z. Increase
 `--altitudes` for multiple layers; `--altitude-spacing` defaults to 0.15 m.
 The current generator expects entries `cf1` through `cf40`, including disabled
-drones; only enabled drones receive flight commands.
+drones; only enabled drones receive flight commands. Write your own custom trajectory generator instead for futher use cases. The trajectory file is a CSV with columns `time, x, y, z, yaw` in metres and radians.
 
-Start the server in terminal 1:
+**Start the server in terminal 1:**
 
 ```bash
 ros2 launch crazyflie_control server_single_marker.launch.py mocap_forward_rate_hz:=20
@@ -83,7 +83,7 @@ poses and TF transforms at the mocap rate (approximately 240 Hz in this setup),
 so forwarding every frame can heavily load the radio network.** This parameter
 does not change the mocap capture rate.
 
-Start the flight in terminal 2:
+**Start the flight in terminal 2:**
 
 ```bash
 ros2 launch crazyflie_control fly_trajectory.launch.py timescale:=1.0
