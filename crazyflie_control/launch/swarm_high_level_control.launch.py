@@ -37,7 +37,7 @@ def generate_launch_description():
             arguments=['-d', LaunchConfiguration('rviz_config_file'), '-f', 'mocap'],
             output='screen'),
         Node(
-            package='crazyflie_control', executable='fly_trajectory',
+            package='crazyflie_control', executable='swarm_high_level_control',
             arguments=[LaunchConfiguration('trajectory_file'),
                        '--timescale', LaunchConfiguration('timescale'),
                        '--crazyflies-yaml-file', LaunchConfiguration('crazyflies_yaml_file')],

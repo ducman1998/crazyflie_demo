@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import yaml
 
-from crazyflie_control import fly_trajectory as flight
+from crazyflie_control import swarm_high_level_control as flight
 
 
 def test_sequence_commands_only_enabled_drones(monkeypatch, tmp_path):
@@ -57,7 +57,7 @@ def test_sequence_commands_only_enabled_drones(monkeypatch, tmp_path):
         'cf11': {'enabled': False, 'uri': disabled.uri},
     }}))
     monkeypatch.setattr(flight, 'remove_ros_args', lambda: [
-        'fly_trajectory', str(path), '--crazyflies-yaml-file', str(inventory)])
+        'swarm_high_level_control', str(path), '--crazyflies-yaml-file', str(inventory)])
     flight.main()
 
     assert [event[1] for event in events] == [

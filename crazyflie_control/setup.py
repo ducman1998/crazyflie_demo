@@ -21,7 +21,7 @@ setup(
     tests_require=['pytest'],
     entry_points={'console_scripts': [
         'generate_trajectory = crazyflie_control.generate_trajectory:main',
-        'fly_trajectory = crazyflie_control.fly_trajectory:main',
+        'swarm_high_level_control = crazyflie_control.swarm_high_level_control:main',
         'body_rate_hover_simple = crazyflie_control.body_rate_hover_simple:main',
         'body_rate_circle_demo = crazyflie_control.body_rate_circle_demo:main',
         'state_estimate_monitor = crazyflie_control.state_estimate:main',

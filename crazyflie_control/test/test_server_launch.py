@@ -55,8 +55,8 @@ def test_standard_server_defaults_to_vendor_pose_tracking(monkeypatch):
 def test_trajectory_launch_passes_inventory_to_flight_controller(monkeypatch, tmp_path):
     path = str(tmp_path / 'selected_inventory.yaml')
     nodes = configured_nodes(
-        monkeypatch, 'fly_trajectory.launch.py', crazyflies_yaml_file=path)
-    arguments = nodes['fly_trajectory']['arguments']
+        monkeypatch, 'swarm_high_level_control.launch.py', crazyflies_yaml_file=path)
+    arguments = nodes['swarm_high_level_control']['arguments']
     assert arguments[-2] == '--crazyflies-yaml-file'
     context = LaunchContext()
     context.launch_configurations['crazyflies_yaml_file'] = path

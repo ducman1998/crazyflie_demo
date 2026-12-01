@@ -86,7 +86,7 @@ does not change the mocap capture rate.
 **Start the flight in terminal 2:**
 
 ```bash
-ros2 launch crazyflie_control fly_trajectory.launch.py timescale:=1.0
+ros2 launch crazyflie_control swarm_high_level_control.launch.py timescale:=1.0
 ```
 
 The launch reads the generated CSV and matching YAML and opens RViz. Use
