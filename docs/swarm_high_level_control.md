@@ -4,6 +4,11 @@ This guide runs a shared trajectory on a Crazyflie swarm using one motion-captur
 marker per drone. The computer forwards tracked positions and sends high-level
 commands; each drone executes the uploaded trajectory onboard.
 
+## !!! IMPORTANT:
++ Before another run, return the drones to their configured starting positions and
+restart the server to repeat marker association and estimator reset.
++ A single marker provides position only, so drone's yaw may drift when hovering but can be corrected by onboard state estimator during horizontal acceleration.
+
 ## 1. Requirements
 
 - Crazyflie drones with one marker each.
@@ -112,7 +117,3 @@ Flight commands address enabled drones individually. The position check runs
 before arming; it does not monitor the entire flight or verify onboard estimator
 convergence.
 
-## !!! IMPORTANT:
-+ Before another run, return the drones to their configured starting positions and
-restart the server to repeat marker association and estimator reset.
-+ A single marker provides position only, so drone's yaw may drift when hovering but can be corrected by onboard state estimator during horizontal acceleration.
