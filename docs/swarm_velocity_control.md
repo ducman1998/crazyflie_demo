@@ -20,7 +20,15 @@ restart the server to repeat marker association and estimator reset.
 </p>
 
 The tracking node associates markers with drone names. The C++ server forwards
-positions through each drone's configured radio, channel, and data rate.
+positions through each drone's configured radio, channel, and data rate. 
+
+**Note:**
+
+- `cmd_topic` is the command topic subscribed to by the C++ server. For
+  velocity control, it is `/cfN/cmd_velocity_world` (global frame, N = 1, 2, ...). For body-rate
+  control, it is `/cfN/cmd_vel_legacy` (body frame).
+- The drones publish their estimated state on `/cfN/state_estimate`. Use this
+  topic to monitor their state or provide feedback to a controller.
 
 ## 3. Setup
 
@@ -70,7 +78,7 @@ and reduce it if control commands become less responsive.
 poses and TF transforms at the mocap rate (approximately 240 Hz in this setup),
 so forwarding every frame can heavily load the radio network.** This parameter
 does not change the mocap capture rate.
-+ The state log rate (`state_log_rate_hz`) determines how often the drone's state is logged to topic `/cfN/state_estimate` (N = 1, 2, ...). The default is 20 Hz. The state log rate should be less than or equal to the mocap forward rate. Set this value carefully, as a high state log rate can overload the radio network (that mean your drone might not receive your commands) and cause packet loss and swarm unstable & crashing behavior.
++ The state log rate (`state_log_rate_hz`) determines how often the drone's state is logged to topic `/cfN/state_estimate`. The default is 20 Hz. The state log rate should be less than or equal to the mocap forward rate. Set this value carefully, as a high state log rate can overload the radio network (that mean your drone might not receive your commands) and cause packet loss and swarm unstable & crashing behavior.
 
 **Start the flight in terminal 2:**
 
