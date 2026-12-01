@@ -20,7 +20,7 @@ restart the server to repeat marker association and estimator reset.
 </p>
 
 The tracking node associates markers with drone names. The C++ server forwards
-positions through each drone's configured radio, channel, and data rate. 
+positions/control commands through each drone's configured radio, channel, and data rate. 
 
 **Note:**
 
