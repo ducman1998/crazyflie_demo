@@ -39,7 +39,7 @@ Place each drone near that position so the tracker can identify its marker. Furt
 In [motion_capture_single_marker.yaml](../crazyflie_control/config/motion_capture_single_marker.yaml),
 set the mocap host address. In Motive, enable NatNet multicast streaming,
 Unlabeled Markers, Rigid Bodies, and Z-up axes. Disable the drones' rigid-body
-assets so their markers are streamed as unlabeled points (**already done for you**).
+assets so their markers are streamed as unlabeled points (**already configured**).
 
 Run commands from `ros2_ws` and source the workspace in each terminal:
 
