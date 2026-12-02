@@ -11,13 +11,13 @@ and [flight demos](https://github.com/ducman1998/crazyflie_demo/blob/main/docs/d
 
 ## Guides
 
-| Document | Main points |
+| Document | Purpose |
 | --- | --- |
-| [Swarm high-level control](docs/swarm_high_level_control.md) | Generate and upload a shared trajectory for onboard execution; configure single-marker tracking and run the mission. |
-| [Swarm velocity control](docs/swarm_velocity_control.md) | Run an offboard velocity-controlled square flight; check state feedback and replace the tracking controller. |
-| [Swarm body-rate and thrust control](docs/swarm_body_rate_thrust_control.md) | Run a square flight using body rates and thrust; configure firmware parameter loading and custom controllers. |
-| [Swarm CBF velocity control](docs/swarm_cbf_velocity_control.md) | Assign each drone a goal and name external obstacles; filter velocity commands for obstacle and peer separation. |
-| [PID controllers and motor commands](docs/pid_controllers.md) | Understand velocity PD, cascaded PID, constant gains, and the firmware path from setpoints to each motor's PWM. |
+| [Swarm high-level control](docs/swarm_high_level_control.md) | Fly a swarm along uploaded trajectories executed by each drone's onboard controller. |
+| [Swarm velocity control](docs/swarm_velocity_control.md) | Control swarm motion by streaming world-frame velocity commands from the computer. |
+| [Swarm body-rate and thrust control](docs/swarm_body_rate_thrust_control.md) | Control swarm motion by streaming body-rate and collective thrust commands from the computer. |
+| [Swarm CBF velocity control](docs/swarm_cbf_velocity_control.md) | Move drones toward individual goals while filtering velocity commands for obstacle and peer separation. |
+| [PID controllers and motor commands](docs/pid_controllers.md) | Reference for controller structure, fixed gains, and conversion of commands to motor PWM. |
 
 ## Workspace layout
 
