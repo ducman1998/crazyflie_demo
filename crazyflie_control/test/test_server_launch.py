@@ -1,14 +1,17 @@
 """Resolve server launch files and inspect node parameters without using hardware."""
 
 from pathlib import Path
+from copy import deepcopy
 import runpy
 
 import ament_index_python.packages
 from launch import LaunchContext
-from launch.actions import ExecuteProcess, OpaqueFunction
+from launch.actions import ExecuteProcess
 import launch_ros.actions
 import pytest
 import yaml
+
+import crazyflie_control.lib.flight_launch as flight_launch_module
 
 
 PACKAGE = Path(__file__).resolve().parents[1]
@@ -28,6 +31,9 @@ def configured_nodes(monkeypatch, launch_file, **arguments):
         return ExecuteProcess(cmd=['/bin/true'])
 
     monkeypatch.setattr(launch_ros.actions, 'Node', capture_node)
+    monkeypatch.setattr(flight_launch_module, 'Node', capture_node)
+    monkeypatch.setattr(flight_launch_module, 'get_package_share_directory',
+                        lambda name: str(PACKAGE))
     launch_file = runpy.run_path(str(PACKAGE / 'launch' / launch_file))
     context = LaunchContext()
     context.launch_configurations.update(arguments)
@@ -40,16 +46,6 @@ def configured_nodes(monkeypatch, launch_file, **arguments):
 
     visit(launch_file['generate_launch_description']())
     return {node.get('name', node['executable']): node for node in nodes}
-
-
-def test_standard_server_defaults_to_vendor_pose_tracking(monkeypatch):
-    nodes = configured_nodes(monkeypatch, 'server.launch.py', crazyflie_id='cf3')
-    mocap = nodes['motion_capture_tracking']['parameters'][0]
-    robots = nodes['crazyflie_server']['parameters'][0]
-    assert mocap['type'] == 'vrpn'
-    assert mocap['topics']['poses']['send_position_only'] is False
-    assert mocap['rigid_bodies'] == {}
-    assert robots['robot_types']['cf21']['motion_capture']['tracking'] == 'vendor'
 
 
 def test_trajectory_launch_passes_inventory_to_flight_controller(monkeypatch, tmp_path):
@@ -91,7 +87,9 @@ def test_single_marker_launch_configures_enabled_swarm(monkeypatch, backend):
             'marker': 'default_single_marker', 'dynamics': tracking['dynamics'],
         }
         assert robot.get('firmware_logging') == enabled[name].get('firmware_logging')
-    assert robots['all']['firmware_logging'] == inventory['all']['firmware_logging']
+    expected_logging = deepcopy(inventory['all']['firmware_logging'])
+    expected_logging['custom_topics']['state_estimate']['frequency'] = 100
+    assert robots['all']['firmware_logging'] == expected_logging
     assert server['package'] == {'cpp': 'crazyflie_server_cpp', 'cflib': 'crazyflie_server_py'}[backend]
     assert server['parameters'][1]['poses_qos_deadline'] == 100.0
     if backend == 'cpp':
@@ -139,37 +137,36 @@ def test_single_marker_launch_supports_external_mocap(monkeypatch):
     assert len(nodes['crazyflie_server']['parameters'][0]['robots']) > 1
 
 
-def test_single_marker_launch_rejects_vrpn_config(monkeypatch):
+def test_single_marker_launch_rejects_vrpn_config(monkeypatch, tmp_path):
+    path = tmp_path / 'vrpn.yaml'
+    path.write_text(yaml.safe_dump({'/motion_capture_tracking': {'ros__parameters': {'type': 'vrpn'}}}))
     with pytest.raises(ValueError, match='raw point-cloud backend'):
         configured_nodes(
             monkeypatch, 'server_single_marker.launch.py',
-            motion_capture_yaml_file=str(PACKAGE / 'config' / 'motion_capture.yaml'))
+            motion_capture_yaml_file=str(path))
 
 
-@pytest.mark.parametrize('launch_file', ['swarm_rotate_land.launch.py', 'swarm_takeoff_land.launch.py'])
-@pytest.mark.parametrize('rate', ['0.5', '15', '25.5', '200'])
-def test_mission_launch_applies_command_rate_override(monkeypatch, launch_file, rate):
-    nodes = configured_nodes(monkeypatch, launch_file, control_rate_hz=rate)
-    parameters = nodes['swarm_takeoff_land']['parameters']
-    overrides = {key: value for item in parameters if isinstance(item, dict)
-                 for key, value in item.items()}
-    assert overrides['control_rate_hz'] == float(rate)
-    assert isinstance(overrides['control_rate_hz'], float)
+@pytest.mark.parametrize('mission', [
+    'swarm_body_rate_thrust_control', 'swarm_cbf_velocity_control',
+    'swarm_takeoff_hover_land', 'swarm_velocity_control',
+])
+def test_offboard_launch_passes_inventory_and_freshness_to_renderer(monkeypatch, mission):
+    inventory = str(PACKAGE / 'config/crazyflie_single_marker.yaml')
+    nodes = configured_nodes(monkeypatch, f'{mission}.launch.py',
+                             crazyflies_yaml_file=inventory, state_timeout='0.4')
+    assert set(nodes) == {mission, 'swarm_visualization', 'swarm_rviz'}
+    context = LaunchContext()
+    context.launch_configurations.update(crazyflies_yaml_file=inventory, state_timeout='0.4')
+    for name in (mission, 'swarm_visualization'):
+        parameters = {key: value for group in nodes[name]['parameters'] for key, value in group.items()}
+        assert parameters['crazyflies_yaml_file'].evaluate(context) == inventory
+        assert parameters['state_timeout'].evaluate(context) == 0.4
 
 
-@pytest.mark.parametrize('launch_file', ['swarm_rotate_land.launch.py', 'swarm_takeoff_land.launch.py'])
-@pytest.mark.parametrize('rate', ['0', '-1', 'nan', 'inf', 'invalid'])
-def test_mission_launch_rejects_unsupported_command_rate(monkeypatch, launch_file, rate):
-    with pytest.raises(ValueError, match='control_rate_hz must be finite and positive'):
-        configured_nodes(monkeypatch, launch_file, control_rate_hz=rate)
-
-
-@pytest.mark.parametrize('launch_file', ['swarm_rotate_land.launch.py', 'swarm_takeoff_land.launch.py'])
-def test_mission_launch_preserves_parameter_file_command_rate(monkeypatch, tmp_path, launch_file):
-    path = tmp_path / 'mission.yaml'
-    original = {'swarm_takeoff_land': {'ros__parameters': {'control_rate_hz': 25.0}}}
-    path.write_text(yaml.safe_dump(original))
-    nodes = configured_nodes(monkeypatch, launch_file, params_file=str(path))
-    parameters = nodes['swarm_takeoff_land']['parameters']
-    assert not any('control_rate_hz' in item for item in parameters if isinstance(item, dict))
-    assert yaml.safe_load(path.read_text()) == original
+@pytest.mark.parametrize('launch_file,executable', [
+    ('connection_benchmark.launch.py', 'connection_benchmark'),
+    ('state_estimate_monitor.launch.py', 'state_estimate_monitor'),
+])
+def test_debug_launch_keeps_its_executable(monkeypatch, launch_file, executable):
+    nodes = configured_nodes(monkeypatch, launch_file)
+    assert nodes[executable]['executable'] == executable

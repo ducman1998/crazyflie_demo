@@ -1,8 +1,12 @@
 # Swarm High-Level Control
 
-This guide runs a shared trajectory on a Crazyflie swarm using one motion-capture
-marker per drone. The computer forwards tracked positions and sends high-level
-commands; each drone executes the uploaded trajectory onboard.
+By the end of this guide, you will be able to fly a swarm of Crazyflies using
+high-level commands. You will generate and upload a shared trajectory, then run
+the takeoff, flight and landing sequence. You can use the provided trajectory
+generator or supply your own trajectory files.
+
+Each drone follows the trajectory with its onboard controller while the computer
+keeps sending motion-capture position updates.
 
 ## !!! IMPORTANT:
 + Before another run, return the drones to their configured starting positions and
@@ -30,7 +34,7 @@ positions through each drone's configured radio, channel, and data rate.
 In [crazyflie_single_marker.yaml](../crazyflie_control/config/crazyflie_single_marker.yaml),
 set radio URIs, **enable only the drones you intend to fly**, and set each
 `initial_position` to its measured starting position in mocap coordinates (metres).
-Place each drone near that position so the tracker can identify its marker. Furthermore, **remember to disable Crazyflie's state-estimate publishing** to avoid overheading the radio network by commenting these lines in the YAML file:
+Place each drone near that position so the tracker can identify its marker. Furthermore, **remember to disable Crazyflie's state-estimate publishing** to avoid overloading the radio network by commenting these lines in the YAML file:
 
 ```yaml
 # state_estimate:
@@ -69,7 +73,7 @@ heights in `trajectories/trajectory.yaml`, relative to the current directory.
 This example uses one layer, 1 m above each drone's starting Z. Increase
 `--altitudes` for multiple layers; `--altitude-spacing` defaults to 0.15 m.
 The current generator expects entries `cf1` through `cf40`, including disabled
-drones; only enabled drones receive flight commands. Write your own custom trajectory generator instead for futher use cases. The trajectory file is a CSV with columns `time, x, y, z, yaw` in metres and radians.
+drones; only enabled drones receive flight commands. Write your own custom trajectory generator instead for futher use cases. The trajectory CSV contains a duration followed by eight polynomial coefficients for each of x, y, z and yaw (33 columns); position uses metres and yaw uses radians.
 
 **Start the server in terminal 1:**
 

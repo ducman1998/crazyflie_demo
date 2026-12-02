@@ -4,7 +4,7 @@
     # In Motive: enable NatNet, Multicast, Unlabeled Markers, Rigid Bodies, Z-up.
     # Disable each drone's rigid-body asset so its marker is streamed unlabeled.
     type: "optitrack"
-    hostname: "192.168.1.141"
+    hostname: "192.168.1.163"
 
     topics:
       frame_id: "mocap"

@@ -17,9 +17,9 @@ from geometry_msgs.msg import Twist
 from rclpy.signals import SignalHandlerOptions
 import yaml
 
-from .connection_stats import connection_inventory, radio_summary, StateRate
-from .state_estimate import StateEstimateUnavailable
-from .supervisor import SupervisorReader
+from .lib.connection_stats import connection_inventory, radio_summary, StateRate
+from .lib.state_estimate import StateEstimateUnavailable
+from .lib.supervisor import SupervisorReader
 
 
 class ConnectionBenchmark(Node):

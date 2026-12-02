@@ -5,9 +5,9 @@ from types import SimpleNamespace
 from builtin_interfaces.msg import Time
 
 from crazyflie_control.connection_benchmark import ConnectionBenchmark
-from crazyflie_control.connection_stats import connection_inventory, radio_summary, StateRate
-from crazyflie_control.state_estimate import StateEstimateUnavailable
-from crazyflie_control.supervisor import SupervisorReader
+from crazyflie_control.lib.connection_stats import connection_inventory, radio_summary, StateRate
+from crazyflie_control.lib.state_estimate import StateEstimateUnavailable
+from crazyflie_control.lib.supervisor import SupervisorReader
 
 
 def inventory():
