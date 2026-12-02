@@ -121,3 +121,25 @@ Flight commands address enabled drones individually. The position check runs
 before arming; it does not monitor the entire flight or verify onboard estimator
 convergence.
 
+## 6. Code and custom controllers
+
+- [swarm_high_level_control.launch.py](../crazyflie_control/launch/swarm_high_level_control.launch.py):
+  trajectory path, timing, inventory and RViz options.
+- [swarm_high_level_control.py](../crazyflie_control/crazyflie_control/swarm_high_level_control.py):
+  main mission logic, trajectory upload, position checks, takeoff and landing.
+- [generate_trajectory.py](../crazyflie_control/crazyflie_control/generate_trajectory.py):
+  waypoint generation and export of the trajectory CSV and takeoff-height YAML.
+
+To change the path, pass repeated `--waypoint X Y Z` arguments to the generator
+or write your own generator using the CSV format described above. Keep a matching
+YAML with `takeoff_heights` for every enabled drone, then select the CSV with
+`trajectory_file:=/absolute/path/trajectory.csv`.
+
+Tracking runs onboard. Select the firmware controller through
+`all.firmware_params.stabilizer.controller` in
+[crazyflie_single_marker.yaml](../crazyflie_control/config/crazyflie_single_marker.yaml)
+(currently `1`, PID). A custom onboard controller requires firmware changes.
+For a custom Python controller (e.g. a learned controller), use the
+[velocity](swarm_velocity_control.md#6-code-and-custom-controllers) or
+[body-rate](swarm_body_rate_thrust_control.md#6-code-and-custom-controllers)
+mission's `create_tracking_controller(drone)` hook.
