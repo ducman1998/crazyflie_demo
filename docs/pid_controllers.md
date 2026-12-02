@@ -3,7 +3,7 @@
 This guide explains the velocity controller and body-rate/thrust controller used
 by the swarm examples, and how firmware turns their commands into motor PWM.
 Body rates `[p, q, r]` are called **attitude rates** in
-[Bitcraze's controller overview](https://www.bitcraze.io/documentation/repository/crazyflie-firmware/master/functional-areas/sensor-to-control/controllers/).
+[Bitcraze's controller overview](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/docs/functional-areas/sensor-to-control/controllers.md).
 
 ## From a setpoint to motor PWM
 
@@ -47,9 +47,9 @@ In the checked firmware (`2026.08`), yaw-rate commands are integrated into a
 moving yaw-angle target, so yaw still passes through the attitude loop.
 Position/velocity loops run at 100 Hz; attitude/rate loops run at 500 Hz.
 These onboard rates are separate from the ROS command publication rate.
-See [controller_pid.c](../../crazyflie-firmware/src/modules/src/controller/controller_pid.c),
-[position_controller_pid.c](../../crazyflie-firmware/src/modules/src/controller/position_controller_pid.c)
-and [attitude_pid_controller.c](../../crazyflie-firmware/src/modules/src/controller/attitude_pid_controller.c).
+See [controller_pid.c](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/modules/src/controller/controller_pid.c),
+[position_controller_pid.c](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/modules/src/controller/position_controller_pid.c)
+and [attitude_pid_controller.c](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/modules/src/controller/attitude_pid_controller.c).
 
 For the legacy X mixer, let `T` be collective thrust, `R` and `P` be half the
 roll/pitch control outputs, and `Y` the yaw control output, using firmware signs:
@@ -62,11 +62,11 @@ M4 = T + R + P - Y
 ```
 
 These are motor requests before compensation and limiting. The
-[mixer](../../crazyflie-firmware/src/modules/src/power_distribution_quadrotor.c)
+[mixer](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/modules/src/power_distribution_quadrotor.c)
 combines thrust and rotation corrections; the
-[stabilizer](../../crazyflie-firmware/src/modules/src/stabilizer.c) applies
+[stabilizer](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/modules/src/stabilizer.c) applies
 compensation and limits, and the
-[motor driver](../../crazyflie-firmware/src/drivers/src/motors.c) converts each
+[motor driver](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/drivers/src/motors.c) converts each
 16-bit request to the hardware PWM resolution. One collective thrust command
 therefore produces four independently adjusted motor outputs.
 
