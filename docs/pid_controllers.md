@@ -155,15 +155,16 @@ The computer runs
 to turn position and velocity tracking errors into world velocity commands:
 
 $$
-\begin{aligned}
 \mathbf{v}_{\mathrm{cmd}}
-  &= \mathbf{v}_{\mathrm{ref}}
+  = \mathbf{v}_{\mathrm{ref}}
    + K_p \left(\mathbf{p}_{\mathrm{ref}} - \mathbf{p}\right)
-   + K_d \left(\mathbf{v}_{\mathrm{ref}} - \mathbf{v}\right), \\
+   + K_d \left(\mathbf{v}_{\mathrm{ref}} - \mathbf{v}\right)
+$$
+
+$$
 \dot{\psi}_{\mathrm{cmd}}
-  &= \dot{\psi}_{\mathrm{ref}}
-   + K_{p,\psi}\,\operatorname{wrap}\left(\psi_{\mathrm{ref}} - \psi\right).
-\end{aligned}
+  = \dot{\psi}_{\mathrm{ref}}
+   + K_{p,\psi}\,\operatorname{wrap}\left(\psi_{\mathrm{ref}} - \psi\right)
 $$
 
 The reference velocity provides feedforward. This host-side implementation uses
