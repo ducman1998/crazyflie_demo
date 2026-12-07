@@ -51,15 +51,64 @@ See [controller_pid.c](https://github.com/bitcraze/crazyflie-firmware/blob/2026.
 [position_controller_pid.c](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/modules/src/controller/position_controller_pid.c)
 and [attitude_pid_controller.c](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/modules/src/controller/attitude_pid_controller.c).
 
-For the legacy X mixer, let `T` be collective thrust, `R` and `P` be half the
-roll/pitch control outputs, and `Y` the yaw control output, using firmware signs:
+**Convert total thrust in newtons to firmware collective thrust (`collective_thrust`):**
+
+Using a linear scaling with a maximum thrust of **0.1125 N per motor**:
 
 ```text
-M1 = T - R + P + Y
-M2 = T - R - P - Y
-M3 = T + R - P + Y
-M4 = T + R + P - Y
+T = thrustN * 65535 / (4 * 0.1125)
 ```
+
+Here, `thrustN` is collective thrust in the usual drone dynamics sense: the
+**sum of the thrusts of all four rotors**, in newtons. `T` is the
+firmware common thrust command on the 0–65535 scale. The denominator
+`4 * 0.1125 = 0.45 N` is the total maximum thrust assumed for the four motors.
+
+The legacy X mixer is implemented by `powerDistributionLegacy()` in
+[power_distribution_quadrotor.c](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/modules/src/power_distribution_quadrotor.c).
+Using its firmware signs, we have:
+
+$$
+\begin{bmatrix}
+M_1 \\
+M_2 \\
+M_3 \\
+M_4
+\end{bmatrix}
+=
+\begin{bmatrix}
+1 & -1 &  1 &  1 \\
+1 & -1 & -1 & -1 \\
+1 &  1 & -1 &  1 \\
+1 &  1 &  1 & -1
+\end{bmatrix}
+\begin{bmatrix}
+T \\[6pt]
+\dfrac{\tau_x}{2} \\[6pt]
+\dfrac{\tau_y}{2} \\[6pt]
+\tau_z
+\end{bmatrix}
+$$
+
+Equivalently, expanding each row:
+
+$$
+\begin{aligned}
+M_1 &= T - \frac{\tau_x}{2} + \frac{\tau_y}{2} + \tau_z \\[6pt]
+M_2 &= T - \frac{\tau_x}{2} - \frac{\tau_y}{2} - \tau_z \\[6pt]
+M_3 &= T + \frac{\tau_x}{2} - \frac{\tau_y}{2} + \tau_z \\[6pt]
+M_4 &= T + \frac{\tau_x}{2} + \frac{\tau_y}{2} - \tau_z
+\end{aligned}
+$$
+
+Here, $\tau_x$, $\tau_y$, and $\tau_z$ denote the roll, pitch, and yaw torque control
+outputs in firmware command units. The torque and collective-thrust scale
+factors from the physical allocation model are absorbed into the firmware PID
+gains, so the mixer operates on already-scaled outputs rather than thrust in
+newtons and torque in newton-metres. The factors $\frac{1}{4}$,
+$\frac{1}{4l}$, and $\frac{1}{4k}$
+from the physical model are therefore not applied again here; the explicit
+roll/pitch division by two above follows the legacy firmware mixer.
 
 These are motor requests before compensation and limiting. The
 [mixer](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/modules/src/power_distribution_quadrotor.c)
