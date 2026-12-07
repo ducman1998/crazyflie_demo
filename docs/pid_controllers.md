@@ -68,7 +68,7 @@ The legacy X mixer is implemented by `powerDistributionLegacy()` in
 [power_distribution_quadrotor.c](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/modules/src/power_distribution_quadrotor.c).
 Using its firmware signs, we have:
 
-$$
+```math
 \begin{bmatrix}
 M_1 \\
 M_2 \\
@@ -88,18 +88,18 @@ T \\[6pt]
 \dfrac{\tau_y}{2} \\[6pt]
 \tau_z
 \end{bmatrix}
-$$
+```
 
 Equivalently, expanding each row:
 
-$$
+```math
 \begin{aligned}
 M_1 &= T - \frac{\tau_x}{2} + \frac{\tau_y}{2} + \tau_z \\[6pt]
 M_2 &= T - \frac{\tau_x}{2} - \frac{\tau_y}{2} - \tau_z \\[6pt]
 M_3 &= T + \frac{\tau_x}{2} - \frac{\tau_y}{2} + \tau_z \\[6pt]
 M_4 &= T + \frac{\tau_x}{2} + \frac{\tau_y}{2} - \tau_z
 \end{aligned}
-$$
+```
 
 Here, $\tau_x$, $\tau_y$, and $\tau_z$ denote the roll, pitch, and yaw torque control
 outputs in firmware command units. The torque and collective-thrust scale
