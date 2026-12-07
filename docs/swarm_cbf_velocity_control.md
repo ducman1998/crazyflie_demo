@@ -19,9 +19,7 @@ launch commands to avoid overloading the Crazyradio links.
 
 - Before another run, return the drones to their configured starting positions
   and restart the server to repeat marker association and estimator reset.
-- A single marker provides position only; yaw is estimated onboard and may drift.
-- The CBF filters horizontal motion using planar centre-to-centre distances;
-  choose `cbf_distance` to account for drone/obstacle sizes and clearance.
+- A single marker provides position only, so drone's yaw may drift when hovering but can be corrected by onboard state estimator during horizontal acceleration.
 
 ## 1. Requirements
 
