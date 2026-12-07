@@ -3,9 +3,10 @@
 This guide explains the **onboard cascaded PID** in Crazyflie firmware and how
 its setpoints and controller outputs become per-motor PWM commands. It also
 distinguishes that firmware controller from the velocity and body-rate PID
-controllers used by the swarm demos. Body rates `[p, q, r]` are called
-**attitude rates** in
-[Bitcraze's controller overview](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/docs/functional-areas/sensor-to-control/controllers.md).
+controllers used by the swarm demos. This guide calls angular velocity
+components `[p, q, r]` **body rates**. Some firmware APIs and documentation use
+the potentially confusing name “attitude rate” for these body-rate setpoints
+and measurements.
 
 ## Onboard cascaded PID: setpoint to motor PWM
 
@@ -22,7 +23,7 @@ flowchart TD
     velocity -->|Desired roll/pitch| attitude["Attitude PID"]
     command -->|Attitude target| attitude
     yaw["Desired yaw"] --> attitude
-    attitude -->|Desired attitude rates| rate["Attitude-rate PID"]
+    attitude -->|Desired body rates| rate["Body-rate PID"]
     command -->|Body-rate target| rate
     rate -->|Roll/pitch/yaw corrections| mixer["Motor mixer"]
     velocity -->|Collective thrust| mixer
@@ -40,14 +41,15 @@ flowchart TD
    velocity PID output adjusts collective thrust around the configured hover
    thrust. If a command enters at a later stage, the preceding position or
    velocity loops are skipped.
-3. **Attitude → attitude rate:** compare desired and estimated roll, pitch and
-   yaw to produce angular-rate targets. Attitude setpoints use this loop;
-   roll/pitch rate setpoints bypass it. Firmware integrates a yaw-rate setpoint
-   into a yaw-angle target, so yaw still passes through the attitude loop.
-4. **Attitude rate → axis corrections:** compare desired rates with gyroscope
-   measurements. The rate PIDs produce roll, pitch and yaw corrections. A
+3. **Attitude → body-rate target:** compare desired and estimated roll, pitch
+   and yaw to produce body-rate targets. Attitude setpoints use this loop;
+   roll/pitch body-rate setpoints bypass it. Firmware integrates a yaw-rate
+   setpoint into a yaw-angle target, so yaw still passes through the attitude
+   loop.
+4. **Body-rate → axis corrections:** compare desired body rates with gyroscope
+   measurements. The body-rate PIDs produce roll, pitch and yaw corrections. A
    body-rate command therefore bypasses the position, velocity and (for
-   roll/pitch) attitude loops, but still uses the rate PIDs.
+   roll/pitch) attitude loops, but still uses the body-rate PIDs.
 5. **Power distribution → motor requests:** the mixer combines collective thrust
    with the three corrections to make four per-motor requests. The legacy
    controller uses the X-mixer formula below; other controller modes can
@@ -60,13 +62,13 @@ flowchart TD
 
 | Command sent to the drone | Firmware loops used before mixing |
 | --- | --- |
-| Position + yaw | Position → velocity → attitude → attitude rate |
-| Velocity + yaw rate | Velocity → attitude → attitude rate |
-| Attitude + thrust | Attitude → attitude rate |
-| Body rate + thrust | Attitude-rate PID for roll/pitch; yaw rate integrates to a yaw target, then uses attitude and rate PID |
+| Position + yaw | Position → velocity → attitude → body rate |
+| Velocity + yaw rate | Velocity → attitude → body rate |
+| Attitude + thrust | Attitude → body rate |
+| Body rate + thrust | Body-rate PID for roll/pitch; yaw rate integrates to a yaw target, then uses attitude and body-rate PID |
 
 In the checked firmware (`2026.08`), position/velocity loops run at 100 Hz;
-attitude/rate loops run at 500 Hz.
+attitude and body-rate loops run at 500 Hz.
 These onboard rates are separate from the ROS command publication rate.
 See [controller_pid.c](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/modules/src/controller/controller_pid.c),
 [position_controller_pid.c](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/modules/src/controller/position_controller_pid.c)
@@ -160,7 +162,7 @@ yaw_rate_cmd = yaw_rate_ref + yaw_Kp * wrap(yaw_ref - yaw)
 The reference velocity provides feedforward. This host-side implementation uses
 PD feedback (`Ki = 0`) to generate velocity and yaw-rate setpoints. It is not
 the onboard position/velocity PID: the firmware takes these velocity targets
-and runs its velocity, attitude and attitude-rate loops shown above.
+and runs its velocity, attitude and body-rate loops shown above.
 
 | Axis | Kp | Ki | Kd |
 | --- | --- | --- | --- |
