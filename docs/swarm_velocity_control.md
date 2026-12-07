@@ -154,5 +154,5 @@ return `VelocityCommand` (world XYZ velocity in m/s, yaw rate in rad/s).
 Use `reset()` for controller history. With `share_tracking_controller:=true`,
 keep per-drone history keyed by `state.drone_name`. The base handles command
 publishing and takeoff/landing, so these hooks are enough to replace tracking.
-See [PID controllers and motor commands](pid_controllers.md#velocity-controller-pd)
+See [Firmware PID cascade and motor PWM](pid_controllers.md#velocity-pid-used-by-the-velocity-swarm-demo)
 for the default velocity controller.

@@ -1,55 +1,82 @@
-# PID controllers and motor commands
+# Firmware PID cascade and motor PWM
 
-This guide explains the velocity controller and body-rate/thrust controller used
-by the swarm examples, and how firmware turns their commands into motor PWM.
-Body rates `[p, q, r]` are called **attitude rates** in
+This guide explains the **onboard cascaded PID** in Crazyflie firmware and how
+its setpoints and controller outputs become per-motor PWM commands. It also
+distinguishes that firmware controller from the velocity and body-rate PID
+controllers used by the swarm demos. Body rates `[p, q, r]` are called
+**attitude rates** in
 [Bitcraze's controller overview](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/docs/functional-areas/sensor-to-control/controllers.md).
 
-## From a setpoint to motor PWM
+## Onboard cascaded PID: setpoint to motor PWM
 
-With the firmware PID controller selected (`stabilizer.controller = 1`), each
-loop supplies a target to the next loop. The command mode selects where to enter
-this chain:
+With the firmware PID controller selected (`stabilizer.controller = 1`), the
+stabilizer runs the state estimator and controller before power distribution.
+The setpoint mode determines which outer loops are used; each active loop
+supplies a target to the next loop:
 
 ```mermaid
 flowchart TD
-    position["Position PID"] -->|Desired velocity| velocity["Velocity PID"]
+    command["Selected setpoint mode"] --> position["Position PID"]
+    position -->|Desired velocity| velocity["Velocity PID"]
+    command -->|Velocity target| velocity
     velocity -->|Desired roll/pitch| attitude["Attitude PID"]
+    command -->|Attitude target| attitude
     yaw["Desired yaw"] --> attitude
     attitude -->|Desired attitude rates| rate["Attitude-rate PID"]
+    command -->|Body-rate target| rate
     rate -->|Roll/pitch/yaw corrections| mixer["Motor mixer"]
     velocity -->|Collective thrust| mixer
+    command -->|Thrust target| mixer
     mixer --> output["Battery compensation and output limits"]
     output --> motors["M1, M2, M3, M4 PWM"]
 ```
 
-1. **Position → velocity:** compare the position target with estimated position
-   to obtain a velocity target.
-2. **Velocity → attitude and thrust:** compare desired and estimated velocity.
-   Horizontal corrections set roll/pitch; vertical correction adjusts collective
-   thrust around the hover value. The firmware rotates horizontal values using yaw.
-3. **Attitude → attitude rate:** compare desired roll/pitch/yaw with estimated
-   attitude to obtain desired angular rates.
+1. **Position → velocity:** for an axis in absolute-position mode, compare
+   desired and estimated position to produce a velocity target. An axis already
+   in velocity mode supplies its velocity target directly.
+2. **Velocity → attitude and collective thrust:** compare the velocity target
+   with estimated velocity. Horizontal velocity PID outputs become desired
+   roll/pitch angles (with frame conversion using estimated yaw); vertical
+   velocity PID output adjusts collective thrust around the configured hover
+   thrust. If a command enters at a later stage, the preceding position or
+   velocity loops are skipped.
+3. **Attitude → attitude rate:** compare desired and estimated roll, pitch and
+   yaw to produce angular-rate targets. Attitude setpoints use this loop;
+   roll/pitch rate setpoints bypass it. Firmware integrates a yaw-rate setpoint
+   into a yaw-angle target, so yaw still passes through the attitude loop.
 4. **Attitude rate → axis corrections:** compare desired rates with gyroscope
-   measurements to obtain roll, pitch and yaw control outputs.
-5. **Mixer → motor PWM:** combine those outputs with collective thrust, apply
-   battery compensation when enabled and output limits, then write each motor's
-   PWM duty cycle through `motorsSetRatio()` (brushed Crazyflie).
+   measurements. The rate PIDs produce roll, pitch and yaw corrections. A
+   body-rate command therefore bypasses the position, velocity and (for
+   roll/pitch) attitude loops, but still uses the rate PIDs.
+5. **Power distribution → motor requests:** the mixer combines collective thrust
+   with the three corrections to make four per-motor requests. The legacy
+   controller uses the X-mixer formula below; other controller modes can
+   allocate force/torque or accept normalized per-motor forces.
+6. **Compensation and output:** firmware applies battery compensation, reduces
+   all motor requests together if the maximum exceeds the output range, and
+   enforces the configured minimum thrust. The resulting 16-bit ratios go to
+   `motorsSetRatio()`, where the selected motor driver maps them to its PWM or
+   ESC protocol output.
 
 | Command sent to the drone | Firmware loops used before mixing |
 | --- | --- |
 | Position + yaw | Position → velocity → attitude → attitude rate |
 | Velocity + yaw rate | Velocity → attitude → attitude rate |
 | Attitude + thrust | Attitude → attitude rate |
-| Body rate + thrust | Attitude rate for roll/pitch; yaw behavior below |
+| Body rate + thrust | Attitude-rate PID for roll/pitch; yaw rate integrates to a yaw target, then uses attitude and rate PID |
 
-In the checked firmware (`2026.08`), yaw-rate commands are integrated into a
-moving yaw-angle target, so yaw still passes through the attitude loop.
-Position/velocity loops run at 100 Hz; attitude/rate loops run at 500 Hz.
+In the checked firmware (`2026.08`), position/velocity loops run at 100 Hz;
+attitude/rate loops run at 500 Hz.
 These onboard rates are separate from the ROS command publication rate.
 See [controller_pid.c](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/modules/src/controller/controller_pid.c),
 [position_controller_pid.c](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/modules/src/controller/position_controller_pid.c)
 and [attitude_pid_controller.c](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/modules/src/controller/attitude_pid_controller.c).
+The stabilizer's motor-output path is in
+[stabilizer.c](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/modules/src/stabilizer.c),
+the allocator in
+[power_distribution_quadrotor.c](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/modules/src/power_distribution_quadrotor.c),
+and the hardware mapping in
+[motors.c](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/drivers/src/motors.c).
 
 **Convert total thrust in newtons to firmware collective thrust (`collective_thrust`):**
 
@@ -119,7 +146,7 @@ compensation and limits, and the
 16-bit request to the hardware PWM resolution. One collective thrust command
 therefore produces four independently adjusted motor outputs.
 
-## Velocity controller (PD)
+## Velocity PID used by the velocity swarm demo
 
 The computer runs
 [VelocityPDController](../crazyflie_control/crazyflie_control/lib/flight_control.py#L139)
@@ -130,9 +157,10 @@ v_cmd = v_ref + Kp * (position_ref - position) + Kd * (v_ref - v)
 yaw_rate_cmd = yaw_rate_ref + yaw_Kp * wrap(yaw_ref - yaw)
 ```
 
-The reference velocity provides feedforward. This implementation uses PD
-feedback (`Ki = 0`); the firmware runs the downstream velocity, attitude and
-attitude-rate PID loops shown above.
+The reference velocity provides feedforward. This host-side implementation uses
+PD feedback (`Ki = 0`) to generate velocity and yaw-rate setpoints. It is not
+the onboard position/velocity PID: the firmware takes these velocity targets
+and runs its velocity, attitude and attitude-rate loops shown above.
 
 | Axis | Kp | Ki | Kd |
 | --- | --- | --- | --- |

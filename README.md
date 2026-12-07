@@ -17,7 +17,7 @@ and [flight demos](https://github.com/ducman1998/crazyflie_demo/blob/main/docs/d
 | [Swarm velocity control](docs/swarm_velocity_control.md) | Control swarm motion by streaming world-frame velocity commands from the computer. |
 | [Swarm body-rate and thrust control](docs/swarm_body_rate_thrust_control.md) | Control swarm motion by streaming body-rate and collective thrust commands from the computer. |
 | [Swarm CBF velocity control](docs/swarm_cbf_velocity_control.md) | Move drones toward individual goals while filtering velocity commands for obstacle and peer separation. |
-| [PID controllers and motor commands](docs/pid_controllers.md) | Reference for controller structure, fixed gains, and conversion of commands to motor PWM. |
+| [Firmware PID cascade and motor PWM](docs/pid_controllers.md) | Explains the onboard cascaded PID, how position, velocity, attitude, and body-rate setpoints become motor PWM, and the velocity PID used by the demos. |
 
 ## Workspace layout
 
@@ -29,7 +29,7 @@ The source checkout belongs in `ros2_ws/src`; run build and flight commands from
 | [crazyflie_control](crazyflie_control) | Flight demos, configuration, CBF avoidance, and replaceable offboard controllers |
 | [crazyswarm2](crazyswarm2) | ROS interfaces, Python API, and locally modified C++/Python radio servers |
 | [motion_capture_tracking](motion_capture_tracking) | Motion capture input and named `/poses` output |
-| [docs](docs) | Single-marker swarm guides and PID controller reference |
+| [docs](docs) | Single-marker swarm guides and firmware PID/motor-output reference |
 
 ## Installation
 

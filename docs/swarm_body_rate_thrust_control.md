@@ -172,4 +172,4 @@ handles wire units and signs. Default PID gains are in
 Use `reset()` for controller history. With `share_tracking_controller:=true`,
 keep per-drone history keyed by `state.drone_name`. The base handles command
 publishing and takeoff/landing, so these hooks are enough to replace tracking.
-See [PID controllers and motor commands](pid_controllers.md) for the default controller.
+See [Firmware PID cascade and motor PWM](pid_controllers.md) for the default controller.
