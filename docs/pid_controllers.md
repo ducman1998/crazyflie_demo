@@ -154,18 +154,13 @@ The computer runs
 [VelocityPDController](../crazyflie_control/crazyflie_control/lib/flight_control.py#L139)
 to turn position and velocity tracking errors into world velocity commands:
 
-$$
-\mathbf{v}_{\mathrm{cmd}}
-  = \mathbf{v}_{\mathrm{ref}}
-   + K_p \left(\mathbf{p}_{\mathrm{ref}} - \mathbf{p}\right)
-   + K_d \left(\mathbf{v}_{\mathrm{ref}} - \mathbf{v}\right)
-$$
+```math
+\mathbf{v}_{\mathrm{cmd}} = \mathbf{v}_{\mathrm{ref}} + K_p \left(\mathbf{p}_{\mathrm{ref}} - \mathbf{p}\right) + K_d \left(\mathbf{v}_{\mathrm{ref}} - \mathbf{v}\right)
+```
 
-$$
-\dot{\psi}_{\mathrm{cmd}}
-  = \dot{\psi}_{\mathrm{ref}}
-   + K_{p,\psi}\,\operatorname{wrap}\left(\psi_{\mathrm{ref}} - \psi\right)
-$$
+```math
+\dot{\psi}_{\mathrm{cmd}} = \dot{\psi}_{\mathrm{ref}} + K_{p,\psi}\,\operatorname{wrap}\left(\psi_{\mathrm{ref}} - \psi\right)
+```
 
 The reference velocity provides feedforward. This host-side implementation uses
 PD feedback (`Ki = 0`) to generate velocity and yaw-rate setpoints. It is not
