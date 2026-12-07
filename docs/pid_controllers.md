@@ -16,7 +16,7 @@ supplies a target to the next loop:
 
 ```mermaid
 flowchart TD
-    command["Selected setpoint mode"] --> position["Position PID"]
+    command["Selected setpoint mode"] -->|Position target| position["Position PID"]
     position -->|Desired velocity| velocity["Velocity PID"]
     command -->|Velocity target| velocity
     velocity -->|Desired roll/pitch| attitude["Attitude PID"]
