@@ -9,9 +9,10 @@ Each drone follows the trajectory with its onboard controller while the computer
 keeps sending motion-capture position updates.
 
 ## !!! IMPORTANT:
-+ Before another run, return the drones to their configured starting positions and
+- Before another run, return the drones to their configured starting positions and
 restart the server to repeat marker association and estimator reset.
-+ A single marker provides position only, so drone's yaw may drift when hovering but can be corrected by onboard state estimator during horizontal acceleration.
+- A single marker provides position only, so drone's yaw may drift when hovering but can be corrected by onboard state estimator during horizontal acceleration.
+- If the same code behaves differently on subsequent runs, try unplugging and reconnecting all Crazyradio PA dongles, as they sometimes behave unexpectedly after prolonged use.
 
 ## 1. Requirements
 

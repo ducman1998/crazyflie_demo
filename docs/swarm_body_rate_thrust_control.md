@@ -23,6 +23,7 @@ launch commands to avoid overloading the Crazyradio links.
   and restart the server to repeat marker association and estimator reset.
 - A single marker provides position only; yaw is estimated onboard and may drift.
 - Body-rate control requires the C++ server backend.
+- If the same code behaves differently on subsequent runs, try unplugging and reconnecting all Crazyradio PA dongles, as they sometimes behave unexpectedly after prolonged use.
 
 ## 1. Requirements
 
