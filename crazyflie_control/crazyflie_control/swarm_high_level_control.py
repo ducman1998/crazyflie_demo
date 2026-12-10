@@ -14,6 +14,8 @@ from rclpy.utilities import remove_ros_args
 from tf2_ros import TransformException
 import yaml
 
+from .lib.flight_leds import FlightLeds
+
 
 def load_trajectory(path):
     rows = np.atleast_2d(np.loadtxt(path, delimiter=',', skiprows=1))
@@ -70,6 +72,14 @@ def check_positions(allcfs, timeHelper, drones, duration=2.0, max_drift=0.02, ma
 
 
 def main():
+    # Mission sequence:
+    # 1. Load the trajectory, per-drone takeoff heights, and swarm inventory.
+    # 2. Connect to the server and select enabled drones with matching URIs.
+    # 3. Upload the trajectory and check that tracked positions are stable.
+    # 4. Arm the drones, turn their LEDs on, and command takeoff.
+    # 5. Move to the trajectory start and run the trajectory relative to each drone.
+    # 6. Command landing, disarm, restore normal LEDs, and shut down ROS.
+    # 1. Load mission arguments and input files.
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trajectory', type=Path, nargs='?',
                         default=Path('trajectories/trajectory.csv'),
@@ -89,6 +99,7 @@ def main():
     with args.crazyflies_yaml_file.open(encoding='utf-8') as stream:
         robots = yaml.safe_load(stream)['robots']
 
+    # 2. Connect and select the enabled drones.
     swarm = Crazyswarm(reference_frame='mocap', child_frame_template='{name}_mocap')
     allcfs = swarm.allcfs
     drones = select_enabled_drones(allcfs, robots)
@@ -98,19 +109,24 @@ def main():
     allcfs.get_logger().info('Flight commands enabled only for: ' +
                             ', '.join(cf.prefix.strip('/') for cf in drones))
 
+    # 3. Upload the trajectory and verify stable positions before arming.
     for cf in drones:
         cf.uploadTrajectory(0, 0, trajectory)
 
     allcfs.get_logger().info('Checking enabled drone positions for 2 s (max drift 0.02 m)')
     origins = check_positions(allcfs, timeHelper, drones)
+    leds = FlightLeds(allcfs, (cf.prefix.strip('/') for cf in drones))
     # Use addressed commands: broadcasts also reach powered, disabled drones.
+    # 4. Arm, turn on LEDs, and begin takeoff.
     for cf in drones:
         cf.arm(True)
     timeHelper.sleep(1.0)
+    leds.set_active(True)
     for cf in drones:
         cf.takeoff(targetHeight=float(origins[cf][2] + heights[cf]), duration=3.0)
     timeHelper.sleep(2.0)
 
+    # 5. Move to the start, then execute each drone's relative trajectory.
     for cf in drones:
         cf.goTo(origins[cf] + [0, 0, heights[cf]] + start, yaw=0.0, duration=2.0)
     timeHelper.sleep(3.0)
@@ -120,12 +136,16 @@ def main():
         cf.startTrajectory(0, timescale=args.timescale, relative=True)
     timeHelper.sleep(trajectory.duration * args.timescale + 1.0)
 
+    # 6. Land, disarm, then restore the normal LED sequencer.
     for cf in drones:
         cf.land(targetHeight=float(origins[cf][2] + 0.03), duration=3.0)
-    timeHelper.sleep(2.5)
+    timeHelper.sleep(3.0)
     for cf in drones:
         cf.arm(False)
-    timeHelper.sleep(0.5)
+    leds.set_active(False)
+    timeHelper.sleep(0.5)  # Process the asynchronous LED restoration.
+
+    # 6. Release the ROS node after the flight sequence.
     allcfs.destroy_node()
     rclpy.shutdown()
 

@@ -48,6 +48,7 @@ from rclpy.task import Future
 
 from .configuration import RATE_PARAMETERS
 from .drone_interface import DroneInterface
+from .flight_leds import FlightLeds
 from .flight_control import (
     BodyRateCommand, BodyRatePIDController, CommandMode, Controller, DroneState,
     TargetState, VelocityCommand, VelocityPDController, smooth_line,
@@ -175,6 +176,7 @@ class SwarmFlightBase(Node):
             GetParameters, '/crazyflie_server/get_parameters')
         self.set_parameters_client = self.create_client(
             SetParameters, '/crazyflie_server/set_parameters')
+        self.flight_leds = FlightLeds(self, self.drones, self.set_parameters_client)
         # Current flight step and a stop request from SIGINT/SIGTERM.
         self.phase, self.stop_requested = 'ground', False
         self._recovering = False  # keep cleanup running after Ctrl-C
@@ -293,6 +295,7 @@ class SwarmFlightBase(Node):
             state.attitude_rpy[2]) for name, state in states.items()}
         for drone in self.drones.values():
             drone.stopping, drone.airborne = False, True
+        self.flight_leds.set_active(True)
         self._set_phase('takeoff')
         self._execute(self.options.takeoff_duration, lambda t, _: {
             name: smooth_line(t, start[name], end[name], self.options.takeoff_duration)
@@ -321,6 +324,7 @@ class SwarmFlightBase(Node):
             for name in self.drones})
         self._stop_and_disarm(list(self.drones.values()))
         self._set_phase('landed')
+        self._restore_landed_leds()
 
     def run(self) -> None:
         """Run preflight, takeoff, tracking, and landing with recovery on failure.
@@ -790,6 +794,19 @@ class SwarmFlightBase(Node):
                 future.result()
             except Exception as error:
                 self.get_logger().error(f'{client.srv_name}: {error}')
+        self._restore_landed_leds()
+
+    def _restore_landed_leds(self) -> None:
+        """Restore LEDs only for drones confirmed stopped and disarmed."""
+        landed = [d.name for d in self.drones.values() if not d.airborne and not d.arm_requested]
+        future = self.flight_leds.set_active(False, names=landed)
+        # Once all drones are safe, allow the asynchronous write to complete
+        # before the node is destroyed. Never wait while a drone is airborne.
+        if future is not None and len(landed) == len(self.drones):
+            try:
+                self._wait_until(future.done, self.options.service_timeout, 'LED restoration')
+            except Exception as error:
+                self.get_logger().warning(f'LED restoration unconfirmed: {error}')
 
     def _recovery_requests(
         self, requests: Sequence[ServiceCall],

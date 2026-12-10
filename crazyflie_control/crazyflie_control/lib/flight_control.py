@@ -63,7 +63,7 @@ class DroneState:
     received_at: float  # host monotonic receive time, s
     frame_id: str = ''  # world reference frame name
     angular_velocity: np.ndarray | None = None  # body p/q/r, rad/s
-    angular_velocity_source: str | None = None  # e.g. 'attitude_difference'
+    angular_velocity_source: str | None = None  # e.g. 'stateEstimateZ'
     angular_velocity_received_at: float | None = None  # host monotonic time, s
     drone_name: str = ''  # stable identity for per-drone controller history
 
@@ -198,14 +198,3 @@ def smooth_line(t: float, start: TargetState, end: TargetState, duration: float)
     delta = end.position - start.position  # world displacement, m
     return TargetState(start.position + blend * delta, speed * delta,
                        acceleration * delta, end.attitude_rpy)
-
-
-def body_rates(previous_rpy: np.ndarray, current_rpy: np.ndarray, dt: float) -> np.ndarray:
-    """Finite-difference standard attitude into body rates, including yaw wrap."""
-    roll, pitch, _ = current_rpy
-    roll_dot, pitch_dot, yaw_dot = wrap_angle(current_rpy - previous_rpy) / dt
-    return np.array([
-        roll_dot - yaw_dot * math.sin(pitch),
-        pitch_dot * math.cos(roll) + yaw_dot * math.sin(roll) * math.cos(pitch),
-        -pitch_dot * math.sin(roll) + yaw_dot * math.cos(roll) * math.cos(pitch),
-    ])

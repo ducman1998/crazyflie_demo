@@ -69,7 +69,7 @@ def test_renderer_needs_only_inventory_and_collects_state_trails(monkeypatch, tm
         node = SwarmVisualization()
         reader = node.readers['cf2']
         for index in range(600):
-            message = LogDataGeneric(timestamp=index, values=[0., 0., float(index), 0., 0., 0., 0., 0., 0.])
+            message = LogDataGeneric(timestamp=index, values=[0., 0., float(index), 0., 49152., 0., 0., 0., 0., 0., 0.])
             message.header.frame_id = 'mocap'
             reader._callback(message)
         assert len(node.points['cf2']) == TRAJECTORY_POINT_LIMIT

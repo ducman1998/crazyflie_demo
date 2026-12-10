@@ -464,6 +464,23 @@ public:
   }
 };
 
+class crtpLogAppendBlockV2Request : public bitcraze::crazyflieLinkCpp::Packet
+{
+public:
+  explicit crtpLogAppendBlockV2Request(uint8_t id) : Packet(5, 1, 2)
+  {
+    setPayloadAt<uint8_t>(0, 7);
+    setPayloadAt<uint8_t>(1, id);
+  }
+  void add(uint8_t logType, uint16_t id)
+  {
+    uint8_t idx = payloadSize();
+    setPayloadSize(idx + 3);
+    setPayloadAt<uint8_t>(idx, logType);
+    setPayloadAt<uint16_t>(idx + 1, id);
+  }
+};
+
 class crtpLogStartRequest
     : public bitcraze::crazyflieLinkCpp::Packet
 {

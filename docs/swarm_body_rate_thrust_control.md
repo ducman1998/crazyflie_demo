@@ -61,10 +61,10 @@ Keep the supervisor log enabled and **enable state-estimate publishing**:
 ```yaml
 state_estimate:
     frequency: 50  # Hz; an explicit state_log_rate_hz overrides this
-    # Position (mm), attitude (deg), then velocity (mm/s).
+    # Position (mm), compressed quaternion, velocity (mm/s), gyro (mrad/s).
     vars: [stateEstimateZ.x, stateEstimateZ.y, stateEstimateZ.z,
-            stabilizer.roll, stabilizer.pitch, stabilizer.yaw,
-            stateEstimateZ.vx, stateEstimateZ.vy, stateEstimateZ.vz]
+            stateEstimateZ.quat, stateEstimateZ.vx, stateEstimateZ.vy, stateEstimateZ.vz,
+            stateEstimateZ.rateRoll, stateEstimateZ.ratePitch, stateEstimateZ.rateYaw]
 ```
 
 In [motion_capture_single_marker.yaml](../crazyflie_control/config/motion_capture_single_marker.yaml),

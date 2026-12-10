@@ -37,6 +37,8 @@ def test_sequence_commands_only_enabled_drones(monkeypatch, tmp_path):
         arm=reject_broadcast, startTrajectory=reject_broadcast,
         get_logger=lambda: SimpleNamespace(info=lambda message: None),
         destroy_node=lambda: None)
+    monkeypatch.setattr(flight, 'FlightLeds', lambda node, names: SimpleNamespace(
+        set_active=lambda active: events.append(('/cf15', 'led', (active,), {}))))
     monkeypatch.setattr(flight, 'Crazyswarm', lambda **kwargs: SimpleNamespace(
         allcfs=api, timeHelper=SimpleNamespace(sleep=lambda seconds: None)))
     monkeypatch.setattr(flight.rclpy, 'shutdown', lambda: None)
@@ -61,10 +63,11 @@ def test_sequence_commands_only_enabled_drones(monkeypatch, tmp_path):
     flight.main()
 
     assert [event[1] for event in events] == [
-        'uploadTrajectory', 'arm', 'takeoff', 'goTo', 'startTrajectory', 'land', 'arm']
+        'uploadTrajectory', 'arm', 'led', 'takeoff', 'goTo', 'startTrajectory', 'land', 'arm', 'led']
     assert events[1][2] == (True,)
-    assert events[-1][2] == (False,)
-    assert events[4][3]['relative'] is True
+    assert events[-2][2] == (False,)
+    assert events[5][3]['relative'] is True
+    assert [event[2][0] for event in events if event[1] == 'led'] == [True, False]
 
 
 @pytest.mark.parametrize(('robots', 'handles', 'message'), [

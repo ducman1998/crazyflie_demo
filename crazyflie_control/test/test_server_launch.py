@@ -87,6 +87,7 @@ def test_single_marker_launch_configures_enabled_swarm(monkeypatch, backend):
             'marker': 'default_single_marker', 'dynamics': tracking['dynamics'],
         }
         assert robot.get('firmware_logging') == enabled[name].get('firmware_logging')
+        assert robot['firmware_params']['led']['bitmask'] == 0
     expected_logging = deepcopy(inventory['all']['firmware_logging'])
     expected_logging['custom_topics']['state_estimate']['frequency'] = 100
     assert robots['all']['firmware_logging'] == expected_logging
@@ -119,6 +120,25 @@ def test_single_marker_launch_excludes_disabled_robots_and_preserves_positions(m
         assert mocap['rigid_bodies'][name]['initial_position'] == inventory['robots'][name]['initial_position']
     assert yaml.safe_load(path.read_text()) == inventory
 
+
+
+@pytest.mark.parametrize('backend', ['cpp', 'cflib'])
+def test_server_launch_resets_leds_for_enabled_drones_with_conflicting_inventory(monkeypatch, tmp_path, backend):
+    inventory = yaml.safe_load((PACKAGE / 'config/crazyflie_single_marker.yaml').read_text())
+    inventory['all']['firmware_params']['led'] = {'bitmask': 191}
+    inventory['robot_types']['cf21']['firmware_params'] = {'led': {'bitmask': 128}}
+    enabled = next(name for name, robot in inventory['robots'].items() if robot['enabled'])
+    disabled = next(name for name, robot in inventory['robots'].items() if not robot['enabled'])
+    inventory['robots'][enabled]['firmware_params'] = {'led': {'bitmask': 191}, 'other': {'x': 7}}
+    path = tmp_path / 'inventory.yaml'
+    path.write_text(yaml.safe_dump(inventory))
+    nodes = configured_nodes(monkeypatch, 'server_single_marker.launch.py',
+                             backend=backend, crazyflies_yaml_file=str(path))
+    robots = nodes['crazyflie_server']['parameters'][0]['robots']
+    assert disabled not in robots
+    assert all(robot['firmware_params']['led']['bitmask'] == 0 for robot in robots.values())
+    assert robots[enabled]['firmware_params']['other']['x'] == 7
+    assert yaml.safe_load(path.read_text()) == inventory
 
 def test_single_marker_launch_rejects_empty_swarm(monkeypatch, tmp_path):
     inventory = yaml.safe_load((PACKAGE / 'config/crazyflie_single_marker.yaml').read_text())

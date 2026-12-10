@@ -45,9 +45,19 @@ def test_cf_id(value):
     assert normalize_cf_id(value) == 'cf3'
 
 
+def test_single_marker_log_fits_one_radio_payload():
+    source = yaml.safe_load((Path(__file__).parents[1] / 'config/crazyflie_single_marker.yaml').read_text())
+    variables = source['all']['firmware_logging']['custom_topics']['state_estimate']['vars']
+    expected = [f'stateEstimateZ.{field}' for field in
+                ('x', 'y', 'z', 'quat', 'vx', 'vy', 'vz', 'rateRoll', 'ratePitch', 'rateYaw')]
+    assert variables == expected
+    assert sum(4 if name.endswith('.quat') else 2 for name in variables) == 22
+
+
 @pytest.mark.parametrize('rate', STATE_LOG_RATES_HZ)
 def test_requested_state_logging_rate_applies_at_all_precedence_levels(rate):
     source = yaml.safe_load((Path(__file__).parents[1] / 'config/crazyflie_single_marker.yaml').read_text())
+    source['robots']['cf1']['enabled'] = True
     for scope in (source['robot_types']['cf21'], source['robots']['cf1']):
         scope['firmware_logging'] = deepcopy(source['all']['firmware_logging'])
     chosen = enabled_configuration(source, str(rate))
@@ -128,7 +138,7 @@ def test_nonfinite_inputs_rejected(controller, bad):
     with pytest.raises(ValueError):
         controller.update([bad, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], 0, 0.02)
     with pytest.raises(ValueError):
-        decode_state([bad] * 9, 1.0)
+        decode_state([bad] * 11, 1.0)
     values = firmware_values()
     values['posCtlPid.xKp'] = bad
     with pytest.raises(ValueError):
@@ -136,45 +146,50 @@ def test_nonfinite_inputs_rejected(controller, bad):
 
 
 def test_combined_state_units_and_order():
-    state = decode_state([1000, -2000, 3000, 4, -5, 179, 100, -200, 300], 12.0)
+    # Identity quaternion has largest component w and all other components zero.
+    state = decode_state([1000, -2000, 3000, 0, 49152, 100, -200, 300,
+                          1000, -2000, 3000], 12.0)
     np.testing.assert_allclose(state.position, [1, -2, 3])
     np.testing.assert_allclose(state.velocity, [.1, -.2, .3])
-    np.testing.assert_allclose(state.attitude_deg, [4, -5, 179])
+    np.testing.assert_allclose(state.attitude_deg, [0, 0, 0])
+    np.testing.assert_allclose(state.angular_velocity, [1, 2, 3])
     assert state.received_at == 12.0
     with pytest.raises(ValueError):
-        decode_state([0] * 8, 0)
+        decode_state([0] * 10, 0)
+
+
+def test_quaternion_preserves_low_bits_and_standard_pitch():
+    # +90 degree pitch, with y the first largest component.
+    packed = (1 << 30) | 511
+    state = decode_state([0, 0, 0, packed & 65535, packed >> 16, 0, 0, 0, 0, 0, 0], 1)
+    assert state.attitude_deg[1] == pytest.approx(-90, abs=0.1)
+    # Low bits matter even when the uint32 is too large to fit in float32.
+    other = decode_state([0, 0, 0, 1, 49152, 0, 0, 0, 0, 0, 0], 1)
+    assert abs(other.attitude_deg[2]) > 0.1
 
 
 def test_frozen_log_timestamp_does_not_refresh_state():
     reader = object.__new__(StateEstimateReader)
     reader.state, reader.timestamp, reader.topic = None, None, '/cf3/state_estimate'
     reader.node, reader.max_message_age = None, 0.2
-    sample = SimpleNamespace(timestamp=42, values=[0] * 9,
+    values = [0, 0, 0, 0, 49152, 0, 0, 0, 0, 0, 0]
+    sample = SimpleNamespace(timestamp=42, values=values,
                              header=SimpleNamespace(frame_id='mocap',
                                                     stamp=SimpleNamespace(sec=0, nanosec=0)))
     reader._callback(sample)
-    reader.state = decode_state([0] * 9, time.monotonic() - 1)
+    reader.state = decode_state(values, time.monotonic() - 1)
     reader._callback(sample)
     with pytest.raises(StateEstimateUnavailable, match='stale'):
         reader.snapshot(max_age=0.2)
 
 
-@pytest.mark.parametrize('index,value', [
-    (0, 32768), (1, -32769), (2, 1e20),
-    (3, -4.1401385353425715e17), (4, 181), (5, 6.306670231743765e22),
-    (6, 32768), (7, -32769), (8, 1e20),
-])
+@pytest.mark.parametrize('index,value', [(0, 32768), (1, -32769), (3, 65536),
+                                         (4, -1), (5, 1e20), (8, 32768), (10, 0.5)])
 def test_impossible_finite_state_fields_are_rejected(index, value):
-    values = [0.0] * 9
+    values = [0, 0, 0, 0, 49152, 0, 0, 0, 0, 0, 0]
     values[index] = value
     with pytest.raises(ValueError, match='telemetry range'):
         decode_state(values, 1.0)
-
-
-def test_real_excessive_tilt_and_yaw_wrap_are_not_filtered():
-    for attitude in ([35, -40, 179.999], [-180, 90, -180], [180, -90, 180]):
-        state = decode_state([0, 0, 500, *attitude, 0, 0, 0], 1.0)
-        np.testing.assert_allclose(state.attitude_deg, attitude)
 
 
 def test_corrupt_packet_preserves_last_good_sample_expires_and_recovers(monkeypatch):
@@ -189,10 +204,8 @@ def test_corrupt_packet_preserves_last_good_sample_expires_and_recovers(monkeypa
         return SimpleNamespace(timestamp=timestamp, values=values, header=SimpleNamespace(
             frame_id='mocap', stamp=SimpleNamespace(sec=0, nanosec=0)))
 
-    good = [296, -353, 110, -2.996, -1.376, 0.328, -39, -23, 303]
-    # Exact impossible values from the failed cf10 flight, in wire units.
-    corrupt = [295, -26179, 23041, -4.1401385353425715e17,
-               -1.0679989531636735e-10, 6.306670231743765e22, -17558, -20906, -19030]
+    good = [296, -353, 110, 0, 49152, -39, -23, 303, 1, 2, 3]
+    corrupt = [295, -26179, 23041, -4.14e17, 0, 0, -17558, -20906, -19030, 0, 0]
     reader._callback(message(1, corrupt))
     with pytest.raises(StateEstimateUnavailable, match='Waiting'):
         reader.snapshot(0.3)

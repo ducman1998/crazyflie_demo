@@ -871,7 +871,12 @@ class CrazyflieServer(Node):
         msg.header.stamp = self.get_clock().now().to_msg()
         msg.timestamp = timestamp
         for log_name in data:
-            msg.values.append(data.get(log_name))
+            value = data.get(log_name)
+            if log_name == 'stateEstimateZ.quat':
+                value = int(value) & 0xffffffff
+                msg.values.extend([float(value & 0xffff), float(value >> 16)])
+            else:
+                msg.values.append(value)
 
         try:
             self.swarm._cfs[uri].logging['custom_log_publisher'][logconf.name].publish(msg)

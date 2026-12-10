@@ -38,7 +38,7 @@ from rclpy.parameter import Parameter
 from crazyflie_control.lib.configuration import RATE_PARAMETERS
 from crazyflie_control.connection_benchmark import ConnectionBenchmark
 from crazyflie_control.lib.flight_control import (
-    BodyRateCommand, BodyRatePIDController, Controller, TargetState, VelocityPDController, smooth_line,
+    BodyRateCommand, BodyRatePIDController, Controller, TargetState, VelocityPDController, smooth_line, quaternion,
 )
 from crazyflie_control.lib.state_estimate import StateEstimateUnavailable
 from crazyflie_control.swarm_body_rate_thrust_control import SwarmBodyRateThrustControl
@@ -67,6 +67,7 @@ class Plant(Node):
                 supervisor_pub=self.create_publisher(LogDataGeneric, f'/{name}/supervisor', 1))
             for key, value in RATE_PARAMETERS.items():
                 self.values[f'{name}.params.{key}'] = 1 if 'stabMode' in key else value
+            self.values[f'{name}.params.led.bitmask'] = 0
             self.values[f'{name}.params.posCtlPid.thrustBase'] = 36000
             self.values[f'{name}.params.posCtlPid.thrustMin'] = 20000
             self.create_subscription(VelocityWorld, f'/{name}/cmd_velocity_world',
@@ -93,6 +94,8 @@ class Plant(Node):
     def set_values(self, request, response):
         for p in request.parameters:
             self.values[p.name] = p.value.integer_value
+            if p.name.endswith('.led.bitmask'):
+                self.events.append((p.name, 'led', p.value.integer_value))
         response.results = [SetParametersResult(successful=True) for _ in request.parameters]
         return response
 
@@ -151,8 +154,17 @@ class Plant(Node):
             d['supervisor_pub'].publish(LogDataGeneric(timestamp=stamp, values=[float(info)]))
             if self.drop_state == name:
                 continue
-            values = [*list(d['position'] * 1000), *list(np.rad2deg(d['attitude']) * [1, -1, 1]),
-                      *list(d['velocity'] * 1000)]
+            q = quaternion(d['attitude'])
+            largest = int(np.argmax(np.abs(q)))
+            negate = q[largest] < 0
+            packed = largest
+            for i, component in enumerate(q):
+                if i != largest:
+                    sign = (component < 0) != negate
+                    magnitude = int(511 * abs(component) * math.sqrt(2) + 0.5)
+                    packed = (packed << 10) | (int(sign) << 9) | magnitude
+            values = [*np.rint(d['position'] * 1000), packed & 65535, packed >> 16,
+                      *np.rint(d['velocity'] * 1000), 0, 0, 0]
             message = LogDataGeneric(timestamp=stamp, values=[float(v) for v in values])
             message.header.frame_id = 'mocap'
             d['state_pub'].publish(message)
@@ -268,10 +280,17 @@ def test_custom_controllers_run_only_during_tracking_in_both_modes(flight, mode,
             assert np.ptp(positions[:, 0]) > 0.02 and np.ptp(positions[:, 1]) > 0.02
         else:
             np.testing.assert_allclose(np.ptp(positions, axis=0), 0)
-        assert all(state.angular_velocity_source == 'attitude_difference' for _, state, _ in records)
+        assert all(state.angular_velocity_source == 'stateEstimateZ' for _, state, _ in records)
         assert not drone.airborne and not drone.arm_requested
         arms = [request.arm for n, kind, request in server.events if n == name and kind == 'arm']
         assert arms == [True, False]
+        assert [v for n, kind, v in server.events if n == f'{name}.params.led.bitmask'
+                and kind == 'led'] == [0xbf, 0]
+        disarm = next(i for i, (n, kind, request) in enumerate(server.events)
+                      if n == name and kind == 'arm' and not request.arm)
+        led_off = next(i for i, (n, kind, value) in enumerate(server.events)
+                       if n == f'{name}.params.led.bitmask' and kind == 'led' and value == 0)
+        assert disarm < led_off
     assert server.values == server.original
     assert not server.disabled_commands
     assert not any(kind in ('land', 'notify_setpoints_stop') for _, kind, _ in server.events)
@@ -561,6 +580,13 @@ def test_interruption_requests_all_landings_and_restores_firmware(flight, mode):
     for name, drone in node.drones.items():
         assert any(n == name and kind == 'land' for n, kind, _ in server.events)
         assert not drone.airborne and not drone.arm_requested
+        led_values = [v for n, kind, v in server.events
+                      if n == f'{name}.params.led.bitmask' and kind == 'led']
+        assert led_values[0] == 0xbf and led_values[-1] == 0
+        land = next(i for i, (n, kind, _) in enumerate(server.events) if n == name and kind == 'land')
+        led_off = next(i for i, (n, kind, value) in enumerate(server.events)
+                       if n == f'{name}.params.led.bitmask' and kind == 'led' and value == 0)
+        assert land < led_off
     assert server.values == server.original
 
 
@@ -581,6 +607,8 @@ def test_missing_state_uses_onboard_landing_without_false_touchdown(flight):
     assert node.drones['cf2'].airborne  # Unconfirmed, even though the mock landed.
     assert node.drones['cf2'].original_parameters  # No in-air mode restore.
     assert not node.drones['cf10'].airborne
+    assert server.values['cf2.params.led.bitmask'] == 0xbf  # Landing is unconfirmed.
+    assert server.values['cf10.params.led.bitmask'] == 0
 
 
 def test_armed_connection_bench_arms_before_velocity_and_stops_before_disarming(flight):

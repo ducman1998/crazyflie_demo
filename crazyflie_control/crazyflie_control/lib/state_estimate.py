@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 import time
+import math
 
 import numpy as np
 from rclpy.qos import QoSProfile, ReliabilityPolicy
@@ -21,27 +22,45 @@ class StateEstimate:
     attitude_deg: np.ndarray
     received_at: float
     frame_id: str = ''
+    angular_velocity: np.ndarray | None = None  # standard body p/q/r, rad/s
 
 
 def decode_state(values, received_at, frame_id=''):
-    """Validate the logged field ranges before accepting a combined packet.
-
-    These are representation limits, not the mission's flight envelope. Real
-    excessive tilt must still reach the supervisor instead of being hidden.
-    """
+    """Decode the 22-byte firmware log, with quaternion split into two ROS words."""
     values = np.asarray(values, dtype=float)
-    if values.shape != (9,) or not np.isfinite(values).all():
-        raise ValueError('Expected 9 finite values: position, roll/pitch/yaw, velocity')
-    # stateEstimateZ position/velocity are signed int16 millimetre fields.
-    compressed = values[[0, 1, 2, 6, 7, 8]]
-    if np.any(compressed < -32768) or np.any(compressed > 32767):
-        raise ValueError('Position/velocity outside signed int16 telemetry range')
-    # Firmware Euler angles are bounded by +/-180 degrees. Allow a small
-    # rounding margin at the wrap boundary; never clamp corrupt values.
-    if np.any(np.abs(values[3:6]) > 180.001):
-        raise ValueError('Attitude outside +/-180 degree telemetry range')
-    return StateEstimate(values[:3] * 0.001, values[6:9] * 0.001,
-                         values[3:6].copy(), received_at, frame_id)
+    if values.shape != (11,) or not np.isfinite(values).all():
+        raise ValueError('Expected 11 finite compressed state values')
+    signed = values[[0, 1, 2, 5, 6, 7, 8, 9, 10]]
+    words = values[3:5]
+    if (np.any(signed < -32768) or np.any(signed > 32767)
+            or np.any(words < 0) or np.any(words > 65535)
+            or np.any(values != np.floor(values))):
+        raise ValueError('Compressed state outside integer telemetry range')
+    packed = int(words[0]) | (int(words[1]) << 16)
+    largest = packed >> 30
+    q = np.zeros(4)
+    remainder = packed
+    for i in range(3, -1, -1):
+        if i != largest:
+            magnitude = remainder & 511
+            negative = (remainder >> 9) & 1
+            remainder >>= 10
+            q[i] = (-1 if negative else 1) * magnitude / (511 * math.sqrt(2))
+    residual = 1.0 - float(q @ q)
+    if residual < -0.003:
+        raise ValueError('Invalid compressed quaternion')
+    q[largest] = math.sqrt(max(0.0, residual))
+    q /= np.linalg.norm(q)
+    x, y, z, w = q
+    rpy = np.array([math.atan2(2 * (w*x + y*z), 1 - 2 * (x*x + y*y)),
+                    math.asin(float(np.clip(2 * (w*y - z*x), -1, 1))),
+                    math.atan2(2 * (w*z + x*y), 1 - 2 * (y*y + z*z))])
+    # Keep the existing legacy Euler convention for visualization/monitor consumers.
+    legacy_deg = np.rad2deg(rpy) * [1, -1, 1]
+    # Firmware negates gyro.y for its legacy pitch convention; restore standard axes.
+    rates = values[8:11] * [0.001, -0.001, 0.001]
+    return StateEstimate(values[:3] * 0.001, values[5:8] * 0.001,
+                         legacy_deg, received_at, frame_id, rates)
 
 
 def message_is_fresh(node, message, max_age):

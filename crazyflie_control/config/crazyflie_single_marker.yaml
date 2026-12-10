@@ -9,12 +9,12 @@ robots:
     initial_position: [0.0, 0.0, 0.0]
     type: cf21
   cf2:
-    enabled: true
+    enabled: false
     uri: radio://0/10/2M/E7E7E7E702
     initial_position: [0.6, 0.0, 0.0]
     type: cf21
   cf3:
-    enabled: true
+    enabled: false
     uri: radio://0/10/2M/E7E7E7E703
     initial_position: [1.2, 0.0, 0.0]
     type: cf21  
@@ -34,12 +34,12 @@ robots:
     initial_position: [0.0, -0.6, 0.0] 
     type: cf21
   cf7:
-    enabled: true
+    enabled: false
     uri: radio://0/10/2M/E7E7E7E707
     initial_position: [0.6, -0.6, 0.0]
     type: cf21
   cf8:
-    enabled: true
+    enabled: false
     uri: radio://0/10/2M/E7E7E7E708
     initial_position: [1.2, -0.6, 0.0]
     type: cf21
@@ -94,14 +94,16 @@ robots:
     initial_position: [1.2, -1.8, 0.0]
     type: cf21
   cf19:
-    enabled: false
+    enabled: true
     uri: radio://1/20/2M/E7E7E7E719
-    initial_position: [1.8, -1.8, 0.0]
+    # initial_position: [1.8, -1.8, 0.0]
+    initial_position: [4.8, 0.0, 0.0]
     type: cf21
   cf20:
-    enabled: false
+    enabled: true
     uri: radio://1/20/2M/E7E7E7E720
-    initial_position: [2.4, -1.8, 0.0]
+    # initial_position: [2.4, -1.8, 0.0]
+    initial_position: [5.4, 0.0, 0.0]
     type: cf21
   cf21:
     enabled: false
@@ -221,10 +223,12 @@ all:
     custom_topics:
       state_estimate:
         frequency: 50  # Hz; server launch overrides with state_log_rate_hz
-        # Position (mm), attitude (deg), then velocity (mm/s).
+        # 22-byte payload: int16 mm, uint32 compressed quaternion, int16 mm/s,
+        # and int16 millirad/s gyro rates. Quaternion is split into two words in ROS.
         vars: [stateEstimateZ.x, stateEstimateZ.y, stateEstimateZ.z,
-               stabilizer.roll, stabilizer.pitch, stabilizer.yaw,
-               stateEstimateZ.vx, stateEstimateZ.vy, stateEstimateZ.vz]
+               stateEstimateZ.quat, 
+               stateEstimateZ.vx, stateEstimateZ.vy, stateEstimateZ.vz,
+               stateEstimateZ.rateRoll, stateEstimateZ.ratePitch, stateEstimateZ.rateYaw]
       supervisor:
         frequency: 1
         vars: [supervisor.info]

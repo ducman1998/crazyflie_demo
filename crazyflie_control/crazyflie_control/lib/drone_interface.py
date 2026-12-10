@@ -25,7 +25,7 @@ from geometry_msgs.msg import Twist
 from rclpy.publisher import Publisher
 
 from .flight_control import (
-    BodyRateCommand, CommandMode, Controller, DroneState, VelocityCommand, body_rates,
+    BodyRateCommand, CommandMode, Controller, DroneState, VelocityCommand,
 )
 from .state_estimate import StateEstimate, StateEstimateReader
 from .supervisor import SupervisorReader
@@ -63,9 +63,8 @@ class DroneInterface:
         self.thrust_min: float | None = None  # minimum active thrust for the PID
         # Saved firmware modes, restored after confirmed motor stop.
         self.original_parameters: dict[str, int | float] = {}
-        self._previous: StateEstimate | None = None  # raw sample for rate estimation
-        self._state: DroneState | None = None  # cached state in SI units
-        self._source_timestamp: int | None = None  # onboard 24-bit clock, milliseconds
+        self._previous: StateEstimate | None = None
+        self._state: DroneState | None = None
 
     @property
     def command_publisher(self) -> Publisher:
@@ -77,21 +76,13 @@ class DroneInterface:
             return self._state
         # Convert the firmware pitch sign and degree angles to standard radians.
         rpy = np.deg2rad(sample.attitude_deg * [1, -1, 1])
-        rates = None
-        if self._previous is not None:
-            # LogDataGeneric.timestamp is the onboard millisecond clock. Use it
-            # for derivatives instead of variable DDS delivery intervals.
-            dt = ((self.reader.timestamp - self._source_timestamp) % (1 << 24)) * 0.001
-            if 0 < dt <= self.state_timeout:
-                previous_rpy = np.deg2rad(self._previous.attitude_deg * [1, -1, 1])
-                rates = body_rates(previous_rpy, rpy, dt)
         self._state = DroneState(
             sample.position, sample.velocity, rpy, sample.received_at, sample.frame_id,
-            angular_velocity=rates,
-            angular_velocity_source='attitude_difference' if rates is not None else None,
-            angular_velocity_received_at=sample.received_at if rates is not None else None,
+            angular_velocity=sample.angular_velocity,
+            angular_velocity_source='stateEstimateZ' if sample.angular_velocity is not None else None,
+            angular_velocity_received_at=sample.received_at if sample.angular_velocity is not None else None,
             drone_name=self.name)
-        self._previous, self._source_timestamp = sample, self.reader.timestamp
+        self._previous = sample
         return self._state
 
     def publish(self, command: VelocityCommand | BodyRateCommand) -> None:

@@ -1,4 +1,8 @@
-"""Show live traffic for enabled drones on an existing server."""
+"""Show traffic for an existing server using the compressed single-marker state log.
+
+The server publishes 11 ROS values: position, two compressed quaternion words,
+velocity and body rates. The YAML inventory must match the running server.
+"""
 
 from pathlib import Path
 

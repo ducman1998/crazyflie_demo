@@ -595,46 +595,31 @@ public:
   {
     m_id = m_cf->registerLogBlock([=](const bitcraze::crazyflieLinkCpp::Packet& p, uint8_t s) { this->handleData(p, s); });
     crtpLogCreateBlockV2Request req(m_id);
-    int i = 0;
+    crtpLogAppendBlockV2Request append(m_id);
     size_t s = 0;
-    for (auto&& var : variables) {
+    size_t i = 0;
+    for (const auto& var : variables) {
       auto pos = var.find(".");
-      std::string first = var.substr(0, pos);
-      std::string second = var.substr(pos+1);
-      const Crazyflie::LogTocEntry* entry = m_cf->getLogTocEntry(first, second);
-      if (entry) {
-        s += Crazyflie::size(entry->type);
-        if (s > 26) {
-          std::stringstream sstr;
-          sstr << "Can't configure that many variables in a single log block!"
-                << " Ignoring " << first << "." << second << std::endl;
-          throw std::runtime_error(sstr.str());
-        } else {
-          if (i < 9) {
-            req.add(entry->type, entry->id);
-            ++i;
-            m_types.push_back(entry->type);
-          } else {
-            std::stringstream sstr;
-            sstr << "Can only log up to 9 variables at a time!"
-                  << " Ignoring " << first << "." << second << std::endl;
-            throw std::runtime_error(sstr.str());
-          }
-        }
-      }
-      else {
-        std::stringstream sstr;
-        sstr << "Could not find " << first << "." << second << " in log toc!";
-        throw std::runtime_error(sstr.str());
-      }
+      const auto* entry = m_cf->getLogTocEntry(var.substr(0, pos), var.substr(pos + 1));
+      if (!entry) throw std::runtime_error("Could not find " + var + " in log toc!");
+      s += Crazyflie::size(entry->type);
+      if (s > 26 || i >= 18) throw std::runtime_error("Log block exceeds packet capacity");
+      if (i < 9) req.add(entry->type, entry->id);
+      else append.add(entry->type, entry->id);
+      m_types.push_back(entry->type);
+      m_split_quaternion.push_back(var == "stateEstimateZ.quat");
+      ++i;
     }
-    m_cf->m_connection.send(req);
     using res = crtpLogControlResponse;
-    auto p = m_cf->waitForLogControlResponse(req);
-    auto result = res::result(p);
-    if (result != crtpLogControlResultOk
-        && result != crtpLogControlResultBlockExists) {
+    m_cf->m_connection.send(req);
+    auto result = res::result(m_cf->waitForLogControlResponse(req));
+    if (result != crtpLogControlResultOk && result != crtpLogControlResultBlockExists)
       throw std::runtime_error("Could not create log block (" + std::to_string((int)result) + ")!");
+    if (i > 9) {
+      m_cf->m_connection.send(append);
+      result = res::result(m_cf->waitForLogControlResponse(append));
+      if (result != crtpLogControlResultOk)
+        throw std::runtime_error("Could not append log block (" + std::to_string((int)result) + ")!");
     }
   }
 
@@ -707,7 +692,12 @@ private:
       case Crazyflie::LogTypeUint32:
         {
           uint32_t value = res::variableAt<uint32_t>(p, pos);
-          result.push_back(value);
+          // A uint32 quaternion cannot be represented exactly by a float32.
+          // Publish two exact 16-bit words, low word first.
+          if (m_split_quaternion[i]) {
+            result.push_back(value & 0xffffu);
+            result.push_back(value >> 16);
+          } else result.push_back(value);
           pos += sizeof(uint32_t);
           break;
         }
@@ -741,6 +731,7 @@ private:
 private:
   Crazyflie* m_cf;
   void* m_userData;
+  std::vector<bool> m_split_quaternion;
   std::function<void(uint32_t, const std::vector<float>*, void*)> m_callback;
   uint8_t m_id;
   std::vector<Crazyflie::LogType> m_types;

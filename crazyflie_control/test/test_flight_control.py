@@ -22,7 +22,7 @@ from crazyflie_control.lib.cascaded_pid import CascadedPIDController
 from crazyflie_control.lib.drone_interface import DroneInterface
 from crazyflie_control.lib.flight_control import (
     BodyRateCommand, BodyRatePIDController, DroneState, TargetState,
-    VelocityCommand, VelocityPDController, body_rates, smooth_line,
+    VelocityCommand, VelocityPDController, smooth_line,
 )
 from crazyflie_control.lib.swarm_flight import FlightOptions, SwarmFlightBase
 from crazyflie_control.swarm_takeoff_hover_land import SwarmTakeoffHoverLand
@@ -143,36 +143,19 @@ def test_state_and_target_copy_inputs_and_expose_quaternion_attitude():
         TargetState([0, float('nan'), 0])
 
 
-def test_body_rate_estimation_handles_yaw_wrap_and_tilt():
-    np.testing.assert_allclose(body_rates(np.deg2rad([0, 0, 179]),
-                                         np.deg2rad([0, 0, -179]), 0.02),
-                               [0, 0, math.radians(100)])
-    result = body_rates(np.deg2rad([30, 20, 10]), np.deg2rad([30, 20, 12]), 0.02)
-    np.testing.assert_allclose(result, np.deg2rad([
-        -100 * np.sin(np.deg2rad(20)), 50 * np.cos(np.deg2rad(20)),
-        100 * np.cos(np.deg2rad(30)) * np.cos(np.deg2rad(20))]))
-
-
-def test_drone_snapshot_uses_firmware_clock_and_reports_missing_rates_after_gap():
-    reader = SimpleNamespace(timestamp=(1 << 24) - 10)
+def test_drone_snapshot_uses_logged_rates_from_first_sample():
     sample = SimpleNamespace(position=np.zeros(3), velocity=np.zeros(3),
-                             attitude_deg=np.array([0., 0., 179.]), received_at=1., frame_id='mocap')
-    reader.snapshot = lambda timeout: sample
-    drone = SimpleNamespace(name='cf2', reader=reader, state_timeout=0.3, _previous=None,
-                            _source_timestamp=None, _state=None)
-    assert DroneInterface.snapshot(drone).angular_velocity is None
-    # 20 ms onboard, despite a 50 ms DDS arrival interval and a clock rollover.
-    sample = SimpleNamespace(**(vars(sample) | dict(attitude_deg=np.array([0., -2., -179.]), received_at=1.05)))
-    reader.timestamp = 10
+                             attitude_deg=np.array([0., -2., 179.]),
+                             angular_velocity=np.array([0.1, 0.2, -0.3]),
+                             received_at=1., frame_id='mocap')
+    reader = SimpleNamespace(snapshot=lambda timeout: sample)
+    drone = SimpleNamespace(name='cf2', reader=reader, state_timeout=0.3,
+                            _previous=None, _state=None)
     current = DroneInterface.snapshot(drone)
-    assert current.drone_name == 'cf2'
-    assert current.angular_velocity_source == 'attitude_difference'
-    np.testing.assert_allclose(current.attitude_rpy, np.deg2rad([0, 2, -179]))
-    assert current.angular_velocity[1] == pytest.approx(math.radians(100))
+    assert current.angular_velocity_source == 'stateEstimateZ'
+    np.testing.assert_allclose(current.attitude_rpy, np.deg2rad([0, 2, 179]))
+    np.testing.assert_allclose(current.angular_velocity, [0.1, 0.2, -0.3])
     assert DroneInterface.snapshot(drone) is current
-    sample = SimpleNamespace(**(vars(sample) | dict(received_at=1.55)))
-    reader.timestamp = 510
-    assert DroneInterface.snapshot(drone).angular_velocity is None
 
 
 def test_command_transport_converts_si_units_to_existing_wire_fields():

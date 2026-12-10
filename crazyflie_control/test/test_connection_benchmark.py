@@ -2,6 +2,7 @@
 
 import pytest
 from types import SimpleNamespace
+from threading import Lock
 from builtin_interfaces.msg import Time
 
 from crazyflie_control.connection_benchmark import ConnectionBenchmark
@@ -160,3 +161,29 @@ def test_armed_zero_velocity_waits_for_verified_arming_and_stops_on_lost_supervi
     assert node.armed_bench_error == 'stale supervisor'
 
 
+
+
+def test_benchmark_receive_validates_compressed_state_like_flight_reader(monkeypatch):
+    now = [1.0]
+    monkeypatch.setattr('crazyflie_control.connection_benchmark.time.monotonic', lambda: now[0])
+    tracker = StateRate(0, sample_count=3, deadline_s=0.3)
+    node = SimpleNamespace(
+        lock=Lock(), trackers={'cf1': tracker}, settings={'state_timeout': 0.3},
+        get_clock=lambda: SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=int(now[0] * 1e9))))
+
+    def receive(stamp, values):
+        message = SimpleNamespace(timestamp=stamp, values=values,
+                                  header=SimpleNamespace(stamp=Time()))
+        ConnectionBenchmark.receive(node, 'cf1', message)
+        now[0] += 0.02
+
+    valid = [0, 0, 500, 0, 49152, 0, 0, 0, 100, -200, 300]
+    for stamp in range(3):
+        receive(stamp, valid)
+    row = tracker.snapshot(now[0], 50, 0.9)
+    assert row['fresh'] == 3 and row['malformed'] == 0 and row['healthy']
+    receive(3, [0] * 9)  # legacy layout
+    receive(4, valid[:3] + [65536] + valid[4:])  # corrupt quaternion word
+    receive(5, valid[:-1] + [float('nan')])
+    row = tracker.snapshot(now[0], 50, 0.9)
+    assert row['fresh'] == 3 and row['malformed'] == 3

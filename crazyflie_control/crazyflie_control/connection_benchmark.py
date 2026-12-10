@@ -18,7 +18,7 @@ from rclpy.signals import SignalHandlerOptions
 import yaml
 
 from .lib.connection_stats import connection_inventory, radio_summary, StateRate
-from .lib.state_estimate import StateEstimateUnavailable
+from .lib.state_estimate import decode_state, StateEstimateUnavailable
 from .lib.supervisor import SupervisorReader
 
 
@@ -252,7 +252,11 @@ class ConnectionBenchmark(Node):
         stamp = message.header.stamp
         stamp_ns = stamp.sec * 1_000_000_000 + stamp.nanosec
         age = (self.get_clock().now().nanoseconds - stamp_ns) * 1e-9 if stamp_ns else 0.0
-        malformed = len(message.values) != 9 or not all(math.isfinite(x) for x in message.values)
+        try:
+            decode_state(message.values, now)
+            malformed = False
+        except ValueError:
+            malformed = True
         with self.lock:
             self.trackers[name].add(now, message.timestamp, stale=abs(age) > self.settings['state_timeout'],
                                     malformed=malformed)

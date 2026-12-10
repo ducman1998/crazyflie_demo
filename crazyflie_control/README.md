@@ -42,7 +42,26 @@ The drone estimates attitude onboard. Horizontal motion, especially acceleration
 helps the estimator correct yaw drift; hovering alone provides no absolute yaw
 reference. See the [Crazyswarm2 tracking notes](https://imrclab.github.io/crazyswarm2/usage.html#motion-capture).
 
-The server resets onboard estimators during connection. Before another run,
+The server resets onboard estimators and restores the default onboard LED
+sequencer for every enabled drone during connection. Before another run,
 return the drones to their configured initial positions and restart the server
 to repeat marker association and estimator reset.
 
+
+The combined `state_estimate` firmware log uses 22 data bytes: int16 position
+and velocity, a uint32 compressed quaternion, and int16 gyro rates. The firmware
+logs rates in milliradians per second; the reader converts them to standard body
+axes and rad/s. Both local server backends publish the packed quaternion as two
+exact 16-bit words (low then high) in `LogDataGeneric.values`, avoiding float32
+rounding. The resulting ROS array contains 11 values in the configured order,
+with the quaternion occupying two positions. This layout requires these local
+server changes; rebuild the server and control packages together after changes.
+The default body-rate PID still uses attitude feedback to command rates; custom
+controllers can consume `DroneState.angular_velocity` directly.
+
+Flight missions request all onboard LEDs on at takeoff and return them to the
+firmware sequencer after landing and disarming. Offboard missions confirm motor
+stop before restoration, including recovery landings; the high-level mission waits
+for its commanded landing duration. LED updates
+are asynchronous and failures are logged without interrupting flight control.
+The onboard low-battery LED indication is overridden while the LEDs are on.

@@ -31,6 +31,9 @@ def launch_nodes(context):
     mocap['topics']['poses']['send_position_only'] = True
     mocap['rigid_bodies'] = {}
     for name, robot in robots['robots'].items():
+        # Per-robot precedence ensures every enabled drone resumes the firmware
+        # LED sequencer even if the inventory has a conflicting override.
+        robot.setdefault('firmware_params', {}).setdefault('led', {})['bitmask'] = 0
         tracking = robots['robot_types'][robot['type']]['motion_capture']
         tracking.update(enabled=True, tracking='librigidbodytracker',
                         marker='default_single_marker')

@@ -19,7 +19,8 @@ def main(args=None):
             node.get_logger().info(
                 f'{normalize_cf_id(name)}: position={state.position.round(3)} m, '
                 f'velocity={state.velocity.round(3)} m/s, '
-                f'legacy rpy={state.attitude_deg.round(1)} deg')
+                f'legacy rpy={state.attitude_deg.round(1)} deg, '
+                f'body rates={state.angular_velocity.round(3)} rad/s')
         except StateEstimateUnavailable as error:
             node.get_logger().warning(str(error))
 
