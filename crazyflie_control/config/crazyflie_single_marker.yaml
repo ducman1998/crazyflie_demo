@@ -96,14 +96,12 @@ robots:
   cf19:
     enabled: true
     uri: radio://1/20/2M/E7E7E7E719
-    # initial_position: [1.8, -1.8, 0.0]
-    initial_position: [4.8, 0.0, 0.0]
+    initial_position: [1.8, -1.8, 0.0]
     type: cf21
   cf20:
     enabled: true
     uri: radio://1/20/2M/E7E7E7E720
-    # initial_position: [2.4, -1.8, 0.0]
-    initial_position: [5.4, 0.0, 0.0]
+    initial_position: [2.4, -1.8, 0.0]
     type: cf21
   cf21:
     enabled: false
